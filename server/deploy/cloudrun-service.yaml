@@ -59,8 +59,6 @@ spec:
               value: __ORIGIN__
             - name: HOST
               value: 0.0.0.0
-            - name: PORT
-              value: "8080"
             - name: DATABASE_HOST
               value: 127.0.0.1
             - name: DATABASE_PORT
