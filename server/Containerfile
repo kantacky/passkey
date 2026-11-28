@@ -3,7 +3,13 @@ FROM --platform=linux/amd64 swift:6.4.3-noble AS build
 WORKDIR /workspace
 COPY Package.swift Package.resolved ./
 COPY Sources ./Sources
-RUN swift build -c release --static-swift-stdlib --product passkey-server
+COPY Tests ./Tests
+# Swift 6.4 places products under .build/out/Products/<config>-<triple>, so ask SwiftPM for the path.
+RUN swift build -c release --static-swift-stdlib --product passkey-server \
+    && bin="$(swift build -c release --static-swift-stdlib --show-bin-path)" \
+    && mkdir -p /out \
+    && cp "$bin/passkey-server" /out/ \
+    && cp -R "$bin"/*.bundle /out/
 
 FROM --platform=linux/amd64 ubuntu:noble AS runtime
 RUN apt-get update \
@@ -11,7 +17,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system passkey \
     && useradd --system --gid passkey --home /nonexistent --shell /usr/sbin/nologin passkey
-COPY --from=build /workspace/.build/release/passkey-server /usr/local/bin/passkey-server
+# SwiftPM resource bundles (Bundle.module) are resolved next to the executable on Linux.
+COPY --from=build /out/ /usr/local/bin/
 USER passkey
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/passkey-server"]
