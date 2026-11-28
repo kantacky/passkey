@@ -82,7 +82,8 @@ resource "postgresql_grant" "migrator_database_connect" {
   database    = google_sql_database.app.name
   role        = google_sql_user.migrator.name
   object_type = "database"
-  privileges  = ["CONNECT"]
+  # CREATE lets the migrator run CREATE EXTENSION for trusted extensions such as citext.
+  privileges  = ["CONNECT", "CREATE"]
 
   depends_on = [
     google_sql_database.app,
