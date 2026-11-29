@@ -1,5 +1,5 @@
 {
-  "originHash" : "93f2790ef4ad51caf9633994779cb84759eb763af97abe8ad7c2fad0061d0b76",
+  "originHash" : "29549ed8d68e07fa40af3e2e88f07f17a19cb7303ab083e960e4a929931e4e50",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -17,15 +17,6 @@
       "state" : {
         "revision" : "db50d7b5da7709d245120ccc25e094cbf9365260",
         "version" : "2.25.1"
-      }
-    },
-    {
-      "identity" : "postgres-nio",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/vapor/postgres-nio.git",
-      "state" : {
-        "revision" : "c7320acff7ba4034d8eb7acac2daf200855996d3",
-        "version" : "1.33.3"
       }
     },
     {
