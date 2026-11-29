@@ -60,7 +60,7 @@ flowchart LR
 
 | ツール | 管理方法 |
 | --- | --- |
-| Bun、Node、Terraform、その他の CLI | mise。リポジトリ直下の `mise.toml` でバージョンを固定する（`bun`、`node` = 26 系、`terraform` = 1.17.2 は旧 GCP 環境の撤去用） |
+| Bun、Node、その他の CLI | mise。リポジトリ直下の `mise.toml` でバージョンを固定する（`bun`、`node` = 26 系） |
 | Swift（server） | swiftly（ローカルにインストール済み）。`server/.swift-version` に `6.4.3` を書き、swiftly がディレクトリごとに切り替える。コンテナは同じ版の `swift:6.4.3-noble` |
 | Swift（iOS） | Xcode 同梱のツールチェーン |
 

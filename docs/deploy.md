@@ -56,15 +56,6 @@ curl -s https://passkey.kantacky.com/.well-known/apple-app-site-association
 - Worker とコンテナ: ダッシュボードの Deployments から前のバージョンへ戻す（`bunx cf` のロールバックでも可）。
 - D1: Time Travel で任意時点に復元できる（`cf d1 time-travel restore`）。スキーマは後方互換なので、通常はアプリだけ戻せばよい。
 
-## 6. 旧 GCP 環境の撤去
+## 6. 旧 GCP 環境
 
-データは移行しない（PostgreSQL の既存ユーザーは再登録になる）。Cloudflare 側の動作確認後に撤去する。
-
-```sh
-cd infra
-terraform destroy
-```
-
-- 共有 Cloud SQL インスタンス `kantacky-psql` 自体は Terraform 管理外なので残る。`passkey` データベースだけが削除される。
-- `passkey-web-proxy` のサービスアカウント鍵（gcloud で作成したもの）と Mailgun のドメイン・API キーは手動で削除する。
-- 撤去後は `infra/` と `mise.toml` の `terraform` を削除してよい。
+2026-11-29 に `terraform destroy` で撤去し、`infra/` を削除した。PostgreSQL のデータは移行していない。
