@@ -25,65 +25,32 @@ public struct NullMailSender: MailSender {
     public func send(_ message: MailMessage) async throws {}
 }
 
-public struct MailgunConfiguration: Sendable {
-    public var apiKey: String
-    public var domain: String
-    public var apiBaseURL: String
-    public var from: String
-
-    public init(apiKey: String, domain: String, apiBaseURL: String, from: String) {
-        self.apiKey = apiKey
-        self.domain = domain
-        self.apiBaseURL = apiBaseURL
-        self.from = from
-    }
-}
-
-public struct MailgunMailSender: MailSender {
-    private let configuration: MailgunConfiguration
+/// Sends mail through the Worker's outbound handler, which calls the Cloudflare Email Service
+/// `send_email` binding. The sender address is fixed by the Worker.
+public struct CloudflareMailSender: MailSender {
+    private let endpoint: String
     private let client: HTTPClient
 
-    public init(configuration: MailgunConfiguration, client: HTTPClient = .shared) {
-        self.configuration = configuration
+    public init(endpoint: String, client: HTTPClient = .shared) {
+        self.endpoint = endpoint
         self.client = client
     }
 
     public func send(_ message: MailMessage) async throws {
-        var request = HTTPClientRequest(url: "\(configuration.apiBaseURL)/v3/\(configuration.domain)/messages")
+        var request = HTTPClientRequest(url: endpoint)
         request.method = .POST
-        let credentials = Data("api:\(configuration.apiKey)".utf8).base64EncodedString()
-        request.headers.add(name: "authorization", value: "Basic \(credentials)")
-        request.headers.add(name: "content-type", value: "application/x-www-form-urlencoded")
-        let fields = [
-            "from": configuration.from,
-            "to": message.to,
-            "subject": message.subject,
-            "text": message.text,
-            "o:tracking": "no",
-            "o:tracking-clicks": "no",
-            "o:tracking-opens": "no",
-        ]
-        let body = fields
-            .map { "\(formEscape($0.key))=\(formEscape($0.value))" }
-            .sorted()
-            .joined(separator: "&")
-        request.body = .bytes(Array(body.utf8))
+        request.headers.add(name: "content-type", value: "application/json")
+        let body: [String: String] = ["to": message.to, "subject": message.subject, "text": message.text]
+        request.body = .bytes(try JSONEncoder().encode(body))
         let response = try await client.execute(request, timeout: .seconds(10))
         _ = try await response.body.collect(upTo: 1024 * 1024)
         guard (200..<300).contains(Int(response.status.code)) else {
-            throw MailgunError.unexpectedStatus(Int(response.status.code))
+            throw MailSendError.unexpectedStatus(Int(response.status.code))
         }
-    }
-
-    private func formEscape(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
-            .replacingOccurrences(of: "&", with: "%26")
-            .replacingOccurrences(of: "=", with: "%3D")
-            .replacingOccurrences(of: "+", with: "%2B") ?? value
     }
 }
 
-public enum MailgunError: Error {
+public enum MailSendError: Error {
     case unexpectedStatus(Int)
 }
 

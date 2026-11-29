@@ -13,7 +13,7 @@ RUN swift build -c release --static-swift-stdlib --product passkey-server \
 
 FROM --platform=linux/amd64 ubuntu:noble AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tzdata curl \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system passkey \
     && useradd --system --gid passkey --home /nonexistent --shell /usr/sbin/nologin passkey
@@ -22,4 +22,3 @@ COPY --from=build /out/ /usr/local/bin/
 USER passkey
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/passkey-server"]
-CMD ["serve"]

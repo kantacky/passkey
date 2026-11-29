@@ -4,7 +4,6 @@ import Foundation
 import Hummingbird
 import Logging
 import Persistence
-public import PostgresNIO
 
 @main
 struct PasskeyServerMain {
@@ -14,71 +13,39 @@ struct PasskeyServerMain {
         initialLogger.logLevel = .info
         let logger = initialLogger
         let configuration = try ServerConfiguration.load()
-        let command = CommandLine.arguments.dropFirst().first ?? "serve"
-        let postgresClient = PostgresClient(configuration: configuration.postgresConfiguration)
-        let store = PostgresAuthStore(client: postgresClient, logger: logger)
-
-        switch command {
-        case "serve":
-            let sender: any MailSender = configuration.mailgun.map { MailgunMailSender(configuration: $0) as any MailSender } ?? NullMailSender()
-            if configuration.mailgun == nil {
-                logger.warning("mailgun_not_configured", metadata: ["effect": "mail is dropped"])
-            }
-            let core = AuthCore(
-                store: store,
-                configuration: configuration.auth,
-                mailQueue: MailQueue(sender: sender, logger: logger),
-                logger: logger
-            )
-            let router = APIBuilder(core: core).router()
-            let app = Application(
-                router: router,
-                configuration: .init(address: .hostname(configuration.host, port: configuration.port)),
-                logger: logger
-            )
-            try await withPostgresClient(postgresClient) {
-                try await app.runService()
-            }
-
-        case "migrate":
-            try await withPostgresClient(postgresClient) {
-                try await Migrations.migrate(client: postgresClient, logger: logger)
-                logger.info("migration_completed")
-            }
-
-        case "cleanup":
-            let sender: any MailSender = configuration.mailgun.map { MailgunMailSender(configuration: $0) as any MailSender } ?? NullMailSender()
-            let core = AuthCore(
-                store: store,
-                configuration: configuration.auth,
-                mailQueue: MailQueue(sender: sender, logger: logger),
-                logger: logger
-            )
-            try await withPostgresClient(postgresClient) {
-                let counts = try await core.cleanupExpiredRecords()
-                logger.info(
-                    "cleanup_completed",
-                    metadata: [
-                        "challenges": "\(counts.challenges)",
-                        "email_verifications": "\(counts.emailVerifications)",
-                        "sessions": "\(counts.sessions)",
-                        "rate_limit_counters": "\(counts.rateLimitCounters)",
-                    ]
-                )
-            }
-
-        default:
-            throw ValidationError("unknown command '\(command)'; expected serve, migrate, or cleanup")
+        let store = D1AuthStore(executor: HTTPD1Executor(endpoint: configuration.d1Endpoint))
+        let sender: any MailSender = configuration.mailEndpoint.map { CloudflareMailSender(endpoint: $0) as any MailSender } ?? NullMailSender()
+        if configuration.mailEndpoint == nil {
+            logger.warning("mail_not_configured", metadata: ["effect": "mail is dropped"])
         }
-    }
-
-    private static func withPostgresClient(_ client: PostgresClient, operation: @escaping @Sendable () async throws -> Void) async throws {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { await client.run() }
-            group.addTask { try await operation() }
-            _ = try await group.next()
-            group.cancelAll()
+        let core = AuthCore(
+            store: store,
+            configuration: configuration.auth,
+            mailQueue: MailQueue(sender: sender, logger: logger),
+            logger: logger
+        )
+        let router = APIBuilder(core: core).router()
+        // Reachable only from the Worker (cron trigger); the public proxy forwards /api/v1/* exclusively.
+        router.post("/internal/cleanup") { _, _ -> HTTPResponse.Status in
+            let counts = try await core.cleanupExpiredRecords()
+            logger.info(
+                "cleanup_completed",
+                metadata: [
+                    "challenges": "\(counts.challenges)",
+                    "email_verifications": "\(counts.emailVerifications)",
+                    "sessions": "\(counts.sessions)",
+                    "rate_limit_counters": "\(counts.rateLimitCounters)",
+                ]
+            )
+            return .noContent
         }
+        router.get("/internal/ping") { _, _ -> HTTPResponse.Status in .noContent }
+        let app = Application(
+            router: router,
+            configuration: .init(address: .hostname(configuration.host, port: configuration.port)),
+            logger: logger
+        )
+        try await app.runService()
     }
 }
 
