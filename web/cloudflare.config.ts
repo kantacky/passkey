@@ -50,7 +50,10 @@ export default defineConfig({
         worker: WORKER_NAME,
         exportName: "PasskeyServer",
       }),
-      DB: bindings.d1({ name: "passkey" }),
+      DB: bindings.d1({
+        id: "ce6f5ad5-3e9a-421b-82a3-58b2f4843b00",
+        name: "passkey",
+      }),
       EMAIL: bindings.sendEmail({
         allowedSenderAddresses: [`no-reply@mail.${RP_ID}`],
       }),

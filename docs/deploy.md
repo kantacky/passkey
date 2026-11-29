@@ -17,12 +17,9 @@ CI/CD は使わず、ローカルの Cloudflare `cf` CLI から本番へ手動�
 
 ### 2.1 D1 データベース
 
-```sh
-cd web
-bunx cf d1 create passkey
-```
+作成済み（2026-11-29、APAC）。名前は `passkey`、ID は `ce6f5ad5-3e9a-421b-82a3-58b2f4843b00` で、`cloudflare.config.ts` の `bindings.d1` に設定してある。
 
-出力された database ID を `cloudflare.config.ts` の `bindings.d1({ name: "passkey" })` に合わせる（名前で解決できない場合は `id` を指定する）。
+作り直す場合は `bunx cf d1 create passkey` を実行し、出力された ID で `bindings.d1` の `id` を更新する。
 
 ### 2.2 Email Service の送信ドメイン
 
@@ -34,7 +31,7 @@ bunx cf d1 create passkey
 
 ```sh
 cd web
-bunx cf d1 migrations apply <database-id> --dir ../server/migrations   # スキーマ変更があるとき先に
+bunx cf d1 migrations apply ce6f5ad5-3e9a-421b-82a3-58b2f4843b00 --dir ../server/migrations   # スキーマ変更があるとき先に
 bun run deploy
 ```
 
