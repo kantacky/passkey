@@ -31,31 +31,27 @@ flowchart LR
     wk["/.well-known/ : AASA"]
     worker["/api/v1/* : Worker（プロキシ）"]
   end
-  subgraph run["Cloud Run: server"]
-    app["app コンテナ (Swift)"]
-    proxy["cloud-sql-proxy サイドカー<br/>--auto-iam-authn"]
+  subgraph dobj["Durable Object: PasskeyServer"]
+    app["Container (Swift)<br/>インターネット遮断"]
   end
-  job["Cloud Run Job<br/>cleanup / migrate"]
-  sched["Cloud Scheduler"]
-  sql[("Cloud SQL<br/>PostgreSQL 18")]
-  mail["Mailgun"]
+  cron["Cron Trigger（毎時）"]
+  d1[("D1")]
+  mail["Email Service"]
 
   ios -- HTTPS --> worker
   ios -. AASA 取得 .-> wk
   browser --> assets
   browser --> worker
-  worker -- "ID トークン（IAM）" --> app
-  app -- "127.0.0.1:5432" --> proxy
-  proxy -- IAM 認証 --> sql
-  app --> mail
-  sched --> job
-  job --> sql
+  worker --> app
+  cron -- "/internal/cleanup" --> app
+  app -- "d1.internal（Worker が横取り）" --> d1
+  app -- "mail.internal（Worker が横取り）" --> mail
 ```
 
 - RP ID: `passkey.kantacky.com`（Web と iOS で共通）。実装では環境変数 `RP_ID` から読む（ローカル開発で `localhost` に切り替えるため）。
 - 許可 Origin: `https://<RP ID>`。iOS は Apple プラットフォームが同 Origin を送る。`apple-app-site-association` で関連付ける。
 - API を同一 Origin（`/api/v1`）で提供し、Cookie を `SameSite=Strict` にでき、CORS を不要にする。
-- メール送信: Mailgun。送信ドメインはサブドメイン `mail.<RP ID>`（親ドメインの評判と分離）、送信元 `no-reply@mail.<RP ID>`。SPF / DKIM / DMARC を設定する（DMARC は `p=none` で開始し、レポート確認後に `quarantine` → `reject`）。トラッキング（開封・クリック）は無効化し、リンクを書き換えさせない。
+- メール送信: Cloudflare Email Service。送信ドメインはサブドメイン `mail.<RP ID>`（親ドメインの評判と分離）、送信元 `no-reply@mail.<RP ID>`。SPF / DKIM / DMARC を設定する（DMARC は `p=none` で開始し、レポート確認後に `quarantine` → `reject`）。トラッキング（開封・クリック）は無効化し、リンクを書き換えさせない。
 - 対応プラットフォーム: iOS と Web のみ。Android アプリは対応しない（`assetlinks.json` は配信しない。Android 端末のブラウザからの Web 利用は可）。
 
 環境は本番のみ（ステージング環境は作らない）。動作確認はローカル（§9.1、§10 の開発サーバー）で行う。ローカルの RP ID は `localhost`。
@@ -64,7 +60,7 @@ flowchart LR
 
 | ツール | 管理方法 |
 | --- | --- |
-| Bun、Node、Terraform、その他の CLI | mise。リポジトリ直下の `mise.toml` でバージョンを固定する（`bun`、`node` = 26 系、`terraform` = 1.17.2、必要に応じて `gcloud` 等） |
+| Bun、Node、Terraform、その他の CLI | mise。リポジトリ直下の `mise.toml` でバージョンを固定する（`bun`、`node` = 26 系、`terraform` = 1.17.2 は旧 GCP 環境の撤去用） |
 | Swift（server） | swiftly（ローカルにインストール済み）。`server/.swift-version` に `6.4.3` を書き、swiftly がディレクトリごとに切り替える。コンテナは同じ版の `swift:6.4.3-noble` |
 | Swift（iOS） | Xcode 同梱のツールチェーン |
 
@@ -480,7 +476,7 @@ sequenceDiagram
 - ログに Email・トークン・チャレンジを平文で出さない（Email はハッシュ化した ID で出力）。
 - セキュリティイベントを構造化ログに出す（ASVS 16）: サインイン成功・失敗、再認証、検証コードの失敗、回復の開始・完了、パスキー追加・削除、セッション失効、レート制限超過、signCount 異常。
 
-## 7. データモデル（PostgreSQL）
+## 7. データモデル（Cloudflare D1 / SQLite）
 
 ```mermaid
 erDiagram
@@ -565,8 +561,9 @@ erDiagram
 - `webauthn_challenges` の束縛: `signup` は `flow_id` と `user_handle`、`add_passkey` / `recovery` / `reauthentication` は `session_id` と `user_id` を必ず持つ。`authentication`（サインイン）はどれも持たない。
 - `email_verifications` のコード失敗回数は §5.3 の `rate_limit_counters`（キー `code_fail:email:<hash>`）で Email 単位に数える。
 - `sessions.from_recovery` は §4.4 の 24 時間制限の判定に使う（`users.recovered_at` から 24 時間以内、かつ `from_recovery` のセッション）。
-- 主キーの UUID は `passkeys`（credential ID）と `rate_limit_counters` を除き UUID v7（`uuidv7()`、PostgreSQL 18 以降）。時系列順に並ぶため B-tree の挿入局所性が良い。
-- `citext` 拡張はマイグレーションで `CREATE EXTENSION` する。
+- 主キーの UUID は `passkeys`（credential ID）と `rate_limit_counters` を除き UUID v7 をサーバーで生成し、小文字の TEXT で保存する。
+- D1（SQLite）での型: 時刻は INTEGER（Unix ミリ秒）、真偽値は 0/1、バイト列は BLOB、`transports` は JSON 文字列、Email は `COLLATE NOCASE`。図中の型は論理型を示す。
+- D1 は対話的トランザクションを持たないため、複数文の書き込みは 1 回の `batch()`（全体が原子的）で行う。前提条件は `tx_guard` テーブルへの INSERT（名前付き CHECK 制約）で検査し、満たさない場合は batch 全体をロールバックさせる。
 
 ### 7.2 パスキーの表示名
 
@@ -583,8 +580,8 @@ erDiagram
 
 ### 7.4 運用
 
-- 期限切れレコード（チャレンジ、フロー、`expires_at` または無操作 1 時間を過ぎたセッション、古いレート制限カウンタ）は、Cloud Scheduler が毎時起動する Cloud Run Job `cleanup` で削除する。HTTP エンドポイントは公開しない。検証時は常に `expires_at` を条件にするため、削除の遅れは安全性に影響しない。
-- マイグレーションはサーバー起動時ではなく、Cloud Run Job `migrate` で実行する（§9.4）。
+- 期限切れレコード（チャレンジ、フロー、`expires_at` または無操作 1 時間を過ぎたセッション、古いレート制限カウンタ）は、Worker の Cron Trigger（毎時）がコンテナの `POST /internal/cleanup` を呼んで削除する。Worker は `/api/v1/*` だけを公開転送するため、`/internal/*` は外部から到達できない。検証時は常に `expires_at` を条件にするため、削除の遅れは安全性に影響しない。
+- マイグレーションは `server/migrations/*.sql` を `cf d1 migrations apply` で適用する（§9.4）。
 
 ## 8. iOS
 
@@ -653,9 +650,9 @@ ios/Passkey/
 | Swift | 6.4.3（swiftly で管理、`server/.swift-version` で固定。`swift-tools-version:6.4`、言語モード 6） |
 | フレームワーク | Hummingbird 2 |
 | WebAuthn | `swift-server/webauthn-swift` |
-| DB | Cloud SQL for PostgreSQL 18。接続は PostgresNIO（Cloud SQL Auth Proxy 経由） |
-| ログ | swift-log（Cloud Logging 向け JSON 出力） |
-| メール | Mailgun Messages API（`POST /v3/{domain}/messages`）を AsyncHTTPClient で呼ぶ。`MailSender` protocol で抽象化し、テストではモック |
+| DB | Cloudflare D1。コンテナから `http://d1.internal/batch` へ送り、Worker が D1 binding で実行する |
+| ログ | swift-log（Containers の observability logs） |
+| メール | Cloudflare Email Service。コンテナから `http://mail.internal/send` へ送り、Worker が `send_email` binding で送信する。`MailSender` protocol で抽象化し、テストではモック |
 
 Upcoming Features（全ターゲットに `swiftSettings` で付与）:
 
@@ -673,77 +670,52 @@ Upcoming Features（全ターゲットに `swiftSettings` で付与）:
 server/
   Package.swift
   Sources/
-    App/          エントリポイント（serve / cleanup / migrate のサブコマンド）、設定読み込み
+    App/          エントリポイント（HTTP サーバー、/internal/cleanup）、設定読み込み
     API/          ルート、DTO
     Core/         ユースケース（Registration, Authentication, EmailVerification, Session, Recovery）
-    Persistence/  PostgreSQL リポジトリ、マイグレーション
+    Persistence/  D1 リポジトリ（D1AuthStore、D1Client）
   Tests/
     CoreTests/
     APITests/
     IntegrationTests/
   Containerfile
+  migrations/     D1 マイグレーション（SQL）
 ```
 
-### 9.1 コンテナ（Apple Container）
+### 9.1 コンテナ（Cloudflare Containers）
 
-- ローカル開発: `container build --arch amd64 -t passkey-server .`、`container run` で PostgreSQL と共に起動。
-- `Containerfile` はマルチステージ（`swift:6.4.3-noble` でビルド → `--static-swift-stdlib`、`ubuntu:noble` に `ca-certificates` と `tzdata` を入れて配置、非 root 実行）。
-- Cloud Run は linux/amd64 のため、必ず `--arch amd64` でビルドし Artifact Registry へ push。本番イメージはローカルから `gcloud builds submit` で Cloud Build に投げてビルドする（設定は `server/deploy/cloudbuild.yaml`。手順は `docs/deploy.md`）。
+- `Containerfile` はマルチステージ（`swift:6.4.3-noble` でビルド → `--static-swift-stdlib`、`ubuntu:noble` に `ca-certificates` と `tzdata` を入れて配置、非 root 実行）。linux/amd64。
+- `web/cloudflare.config.ts` の `defineContainer` で定義し、`cf deploy` がイメージをビルド（Docker が必要）して Cloudflare のレジストリへ push する。手順は `docs/deploy.md`。
+- コンテナは Durable Object `PasskeyServer`（`@cloudflare/containers`）が管理し、Worker は `getContainer(env.PASSKEY_SERVER, "api")` で単一インスタンスへ転送する。`sleepAfter` は 15 分。
 
-### 9.2 Cloud Run / Cloud SQL
+### 9.2 到達制御とネットワーク
 
-GCP インフラは `infra/` の Terraform で管理する。Terraform は 1.17.2、`hashicorp/google` provider は 8.12.0、PostgreSQL 権限管理用の `cyrilgdn/postgresql` provider は 1.27.0 に固定し、state は GCS backend に置く。state バケットだけは Terraform 管理外とし、バージョニング・uniform bucket-level access・public access prevention を有効にして手動作成する。Cloud Build によるインフラ bootstrap 用の `cloudbuild-infra.yaml` と `passkey-infra` サービスアカウントは使わない。
-
-Terraform が管理する主なリソースは、API 有効化、Artifact Registry、既存の共有 Cloud SQL インスタンス `kantacky-psql` 上の `passkey` データベースと IAM DB ユーザー、`passkey` データベースに限定した PostgreSQL 権限、サービスアカウントと IAM、Secret Manager の `mailgun-api-key` の枠、Cloud Run サービス / Job、Cloud Scheduler である。VPC、サブネット、Private Services Access、Cloud SQL インスタンスは既存のものを data source または tfvars の名前で参照し、Terraform で作成・変更しない。Cloud Run サービスと Job は Terraform がプレースホルダイメージで作成し、`lifecycle.ignore_changes` で revision template（とサービスの traffic）をアプリデプロイ側に委ねる。実際のイメージ・コンテナ構成は `server/deploy/cloudbuild.yaml` が `server/deploy/cloudrun-*.yaml` から反映する。`passkey-web-proxy` の鍵は Terraform state に秘密を残さないため Terraform では作らず、gcloud で作成する。
-
-- Cloud Run サービスにサービスアカウント `passkey-server@` を割り当て。
-- サイドカー `cloud-sql-proxy --auto-iam-authn --private-ip --health-check <instance>`、アプリは `127.0.0.1:5432` に接続。パスワード不要。
-  - コンテナの起動順はアプリが proxy に依存する設定にし、proxy の startup probe が成功してからアプリを起動する。
-  - 終了時はアプリが先に終わるまで proxy を維持する。
-- DB ユーザーは IAM サービスアカウントユーザー（`passkey-server@<project>.iam`、`passkey-migrator@<project>.iam`）。GCP 側の IAM ロールは `roles/cloudsql.client`、`roles/cloudsql.instanceUser`。PostgreSQL 側の権限は `cyrilgdn/postgresql` provider で `passkey` データベースに限定して管理する。`passkey-server` には `passkey` データベースへの CONNECT、public スキーマの USAGE、テーブルへの SELECT / INSERT / UPDATE / DELETE、シーケンスへの USAGE / SELECT だけを付与し、DDL 権限は持たせない。`pg_read_all_data`、`pg_write_all_data`、`cloudsqlsuperuser` などの広いロールは使わない。
-- Cloud SQL は既存の共有インスタンス `kantacky-psql`（PostgreSQL 18、`cloudsql.iam_authentication=on`、private IP と public IP の両方が有効）を使う。Cloud Run は既存の `kantacky` ネットワーク / サブネットへの Direct VPC egress で、既存の Private Services Access 経由で private IP に接続する。
-- 接続プールは Cloud Run インスタンスあたり 10。共有インスタンスの `max_connections` は 100 で、他アプリ（ZITADEL、keiz、furarico など）も同じ接続予算を使う。`max-instances` × 10 に migrate / cleanup Job と他アプリの接続数を加えても 100 を超えないようにする。
-- `min-instances` は 1（コールドスタートで Conditional UI が遅れるのを避ける）。
-- Cloud SQL は既存の共有インスタンス `kantacky-psql` を使い、バックアップ・PITR は使わない（個人プロジェクトのコスト判断）。HA も使わない。既存インスタンスでは削除保護が有効だが、Terraform はインスタンス自体を管理しない。
-- 機密設定（Mailgun API キー）は Secret Manager から環境変数で注入。Terraform は Secret の枠と参照権限だけを作り、鍵の値は state に入れない。
-- Origin・RP ID は環境変数 `RP_ID`, `ORIGIN`（`webauthn-swift` は単一 Origin のみ扱うため 1 つ）。
-- クライアント IP: Worker が付与する `X-Client-IP` のみを信頼する。Cloud Run は IAM 認証で Worker 以外からのリクエストを拒否するため、このヘッダーは偽装できない。`X-Forwarded-For` は使わない。
+- コンテナは `enableInternet = false` でインターネットに出られない。外向き通信は `outboundByHost` で Worker に横取りされ、`d1.internal`（D1）と `mail.internal`（メール）だけが処理される。秘密情報（API キー等）はコンテナに渡さない。
+- コンテナへは Worker の Durable Object 経由でしか到達できないため、IAM 認証やサービスアカウント鍵は不要。
+- Origin・RP ID は環境変数 `RP_ID`, `ORIGIN`（Worker が `envVars` で渡す）。
+- クライアント IP: Worker が付与する `X-Client-IP` のみを信頼する。Worker はクライアントが送った同名ヘッダーを削除してから付与する。`X-Forwarded-For` は使わない。
 - クライアントの国: Worker が付与する `X-Client-Country`（ISO 3166-1 alpha-2）のみを信頼し、§6.4 の通知メールの「おおよその地域（国）」に使う。不明な場合は「不明」と記載する。
-
-到達制御は Cloud Run の IAM 認証（`--no-allow-unauthenticated`）:
-
-- Worker 用サービスアカウント `passkey-web-proxy@` に、このサービスに対する `roles/run.invoker` のみ付与。
-- Worker はそのサービスアカウントの鍵（Cloudflare の Secret に保存）で JWT を署名し（WebCrypto の RS256、PKCS#8）、Google のトークンエンドポイントで audience = Cloud Run URL の ID トークンを取得する。
-  - トークンは isolate ごとにメモリでキャッシュし、期限の 5 分前に更新する（isolate 間では共有しない。取得頻度は低く許容できる）。
-- ID トークンは `X-Serverless-Authorization` ヘッダーで送る。`Authorization` は iOS のセッション Bearer トークン用にそのままアプリへ転送するため使わない。Bearer が Google の ID トークン形式でなくても Cloud Run に拒否されないことを結合テストで確認する。
-- サービスアカウント鍵のローテーション（90 日ごと）:
-  1. 新しい鍵を作成する（同時に有効な鍵は最大 2 つ）。
-  2. Cloudflare の Secret を新しい鍵に更新してデプロイし、疎通を確認する。
-  3. Cloud Audit Logs で旧鍵が 24 時間使われていないことを確認してから旧鍵を無効化し、さらに 7 日後に削除する。
-- 鍵の作成から 80 日でアラートを出す。鍵の使用は Cloud Audit Logs で監視し、Worker 以外からの利用を検知したら鍵を無効化する。
-- 組織ポリシーで鍵の作成が禁止される環境では、この構成は使えない。
 
 ### 9.3 メール送信
 
-- API の応答を返した後に非同期で送信し、失敗時は指数バックオフで 3 回まで再試行する。最終失敗はエラーログとアラートにする。ユーザーへの応答は送信結果によらず同じにする。
-- Mailgun のリージョン（US / EU）に応じた API ベース URL を環境変数で指定する。
-- バウンス・苦情は Mailgun のダッシュボードで監視する。
+- API の応答を返した後に非同期で送信し、失敗時は指数バックオフで 3 回まで再試行する。最終失敗はエラーログにする。ユーザーへの応答は送信結果によらず同じにする。
+- 送信元は Worker の `MAIL_FROM`（`no-reply@mail.passkey.kantacky.com`）に固定し、コンテナからは指定させない。送信ドメインは Email Service でオンボーディングする。
+- `MAIL_ENDPOINT` 未設定時（ローカル開発）は送信しない。
 
 ### 9.4 マイグレーション
 
-- Cloud Run Job `migrate` は、DDL 権限を持つ別の IAM サービスアカウント `passkey-migrator@` で実行する。PostgreSQL 側の権限は `cyrilgdn/postgresql` provider で `passkey` データベースに限定し、`passkey-migrator` には `passkey` データベースへの CONNECT と public スキーマへの CREATE / USAGE（DDL）だけを付与する。`postgresql_default_privileges` により、migrator が今後作成するテーブル・シーケンスにも `passkey-server` の DML 権限が自動付与される。他データベースには権限を付けない。
-- デプロイの順序は「migrate → サービスのデプロイ」（`server/deploy/cloudbuild.yaml` の 1 回のビルドで実行）。変更は後方互換（expand → contract）に限り、旧バージョンのサービスが新スキーマで動くようにする。
-- Job でも proxy サイドカーを使い、アプリ終了後に proxy を終了させる（`--quitquitquit` エンドポイント）。
+- `server/migrations/NNNN_*.sql` を `cf d1 migrations apply <database-id> --dir ../server/migrations` で適用する。
+- 順序は「マイグレーション → デプロイ」。変更は後方互換（expand → contract）に限り、旧バージョンが新スキーマで動くようにする。
 
 ### 9.5 監視
 
-- アラート: 5xx の比率、p95 レイテンシ、メール送信の最終失敗、サービスアカウント鍵の期限、Cloud SQL の接続数・ストレージ。
-- ログの保持は Cloud Logging の既定（30 日）。
+- Workers / Containers の observability（ログ・メトリクス）と D1 のメトリクスを Cloudflare ダッシュボードで確認する。
+- メール送信の最終失敗はログで検知する。
 
 ### 9.6 テスト
 
 - Swift Testing。`HummingbirdTesting` によるルートテスト。ユースケースはリポジトリ protocol のインメモリ実装でテストする。
-- 統合テスト（ローカル PostgreSQL）で、インメモリでは確認できない次の点を対象にする:
+- 統合テスト（D1 の batch を SQLite で再現し、本番と同じマイグレーションを適用）で、インメモリでは確認できない次の点を対象にする:
   - チャレンジの二重消費、パスキー同時削除（最後の 1 件）、`email_taken` の競合、レート制限カウンタ
 - §3.3 の否定ケース: origin 不一致、`crossOrigin`、rpIdHash 不一致、UP / UV なし、BE/BS の不整合と BE の変化、未許可の `alg`、credential ID の重複、signCount の減少、他ユーザーの credential による再認証。
 - セッション: 無操作・絶対期限、トークン再発行、回復セッションの API 制限、24 時間の削除制限、他人の `sessions/{id}` の失効拒否（IDOR）、Cookie と Bearer の併送拒否、Origin 検証。
@@ -788,8 +760,10 @@ web/
       webauthn.ts PublicKeyCredential.parseCreationOptionsFromJSON / toJSON を使用（未対応ブラウザ向けに base64url 変換のフォールバックを持つ）
       signal.ts   Signal API（feature detection）
   worker/
-    index.ts      /api/v1/* を Cloud Run へプロキシ、AASA 配信、セキュリティヘッダー付与
-    google-auth.ts サービスアカウント鍵から ID トークンを取得・キャッシュ
+    index.ts      /api/v1/* をコンテナへプロキシ、AASA 配信、セキュリティヘッダー付与、Cron
+    container.ts  PasskeyServer（Container）と外向き通信の横取り
+    bindings.ts   d1.internal / mail.internal のハンドラー
+    http.ts       転送リクエストの組み立て
   public/
     _headers      静的アセットのセキュリティヘッダー（§6.5）
 ```
@@ -803,18 +777,18 @@ web/
   - カスタムドメイン `passkey.kantacky.com` を Worker に割り当てる。
   - `bun build` の出力（`dist/`）を Static Assets として同梱。SPA のため未一致パスは `index.html` を返す（not found handling = single-page-application）。
   - `run_worker_first` は `["/api/*", "/.well-known/*"]` を指定する。Worker は次のとおり処理し、静的アセットにフォールバックさせない。
-    - `/api/v1/*`: Cloud Run へ転送する。
+    - `/api/v1/*`: コンテナへ転送する。
     - `/.well-known/apple-app-site-association`: AASA を `Content-Type: application/json` で返す。
     - それ以外の `/api/*`・`/.well-known/*`: `404`（API は §5 のエラー JSON）。
-  - 転送時のヘッダー処理: クライアントが送った `X-Forwarded-For`、`X-Real-IP`、`X-Client-IP`、`X-Client-Country`、`CF-Connecting-IP`、`CF-IPCountry`、`X-Serverless-Authorization` を削除し、`CF-Connecting-IP` の値を `X-Client-IP` に、Cloudflare が付与する国コード（`request.cf.country`）を `X-Client-Country` に、ID トークンを `X-Serverless-Authorization` に付与する。`Cookie`、`Authorization`、`Origin`、`User-Agent` はそのまま転送する。
-  - Secret: Cloud Run 呼び出し用サービスアカウント鍵。環境変数: Cloud Run の URL（ID トークンの audience）、`RP_ID`、Apple の TeamID。
+  - 転送時のヘッダー処理: クライアントが送った `X-Forwarded-For`、`X-Real-IP`、`X-Client-IP`、`X-Client-Country`、`CF-Connecting-IP`、`CF-IPCountry` を削除し、`CF-Connecting-IP` の値を `X-Client-IP` に、Cloudflare が付与する国コード（`request.cf.country`）を `X-Client-Country` に付与する。`Cookie`、`Authorization`、`Origin`、`User-Agent` はそのまま転送する。
+  - Binding: Durable Object `PASSKEY_SERVER`、D1 `DB`、`send_email` `EMAIL`、Rate Limit。環境変数: `RP_ID`、`MAIL_FROM`、Apple の TeamID。Secret は不要。
   - デプロイ後に AASA を Apple の CDN（`https://app-site-association.cdn-apple.com/a/v1/<RP ID>`）で確認する。開発中は Associated Domains に `?mode=developer` を付ける。
 - 静的アセットのキャッシュ: `index.html` は `no-cache`、ハッシュ付きファイルは `max-age=31536000, immutable`。
 - Worker の実行環境は Cloudflare（workerd）で、Bun 固有 API（`Bun.*`）はアプリ・Worker のコードで使わない（開発サーバー等のツールスクリプトのみ可）。
 - TanStack Router のルートツリーは Vite プラグインを使わず、`@tanstack/router-cli`（`tsr generate` / `tsr watch`）で生成する。
 - テスト:
   - `bun test`: `webauthn.ts`、API ラッパー、主要コンポーネント（エラー文言の出し分けを含む）。
-  - Worker: workerd 上のテストで、ヘッダーの削除・付与、未知パスの 404、AASA の Content-Type、ID トークンのキャッシュを確認する。
+  - Worker: workerd 上のテストで、ヘッダーの削除・付与、未知パスの 404、AASA の Content-Type、D1 / メールのハンドラーを確認する。
   - E2E: Chrome の仮想認証器（CDP WebAuthn）でサインアップ・サインイン・追加・削除・回復を通す。
   - iOS の Signal API と AutoFill は実機で確認する。
 
@@ -824,7 +798,6 @@ web/
 
 | 項目 | 結果 | 反映 |
 | --- | --- | --- |
-| Cloud SQL の PostgreSQL 18 | 2025-12-16 に GA。`uuidv7()` を使える | 変更なし |
 | `webauthn-swift` の Ed25519 | `COSEAlgorithmIdentifier` で `-8` がコメントアウトされており未対応 | §3.1 から `-8` を削除 |
 | `webauthn-swift` の状態と検証範囲 | 最新 `1.0.0-beta.4`、最終コミット 2026-11-20（活発）。`crossOrigin`・BE/BS・`userHandle`・`uvInitialized` は検証しない。signCount 減少で例外 | §3.3 に分担表、§9.2 の Origin を単一に |
 | Apple Signal API | `ASCredentialUpdater`（26.0）→ `ASCredentialDataManager`（26.2、旧名は非推奨）。別アカウント削除の不具合は未修正 | §4.3, §4.6, §8 |
