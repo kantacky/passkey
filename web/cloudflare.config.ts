@@ -21,6 +21,7 @@ const apiServer = defineContainer({
 });
 
 export default defineConfig({
+  accountId: "78ddf01d2207d200bf89253d0538e0ce",
   containers: [apiServer],
   worker: {
     name: WORKER_NAME,
