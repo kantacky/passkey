@@ -1,17 +1,17 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
-  getGoogleIdToken,
-  resetGoogleIdTokenCacheForTests,
-  signJwt,
-} from "../../worker/google-auth";
-import { cloudflareCountry, rateLimitKey } from "../../worker/index";
-
-const originalFetch = globalThis.fetch;
-
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-  resetGoogleIdTokenCacheForTests();
-});
+  type EmailSender,
+  handleD1Request,
+  handleMailRequest,
+} from "../../worker/bindings";
+import {
+  cloudflareCountry,
+  containerRequest,
+  rateLimitKey,
+} from "../../worker/http";
 
 describe("worker helpers", () => {
   test("IPv6 レート制限キーは /64 に丸める", () => {
@@ -31,102 +31,165 @@ describe("worker helpers", () => {
     ).toBeNull();
   });
 
-  test("RS256 JWT を署名できる", async () => {
-    const { privateKeyPem, publicKey } = await generateRsaKeyPair();
-    const jwt = await signJwt({ sub: "test" }, privateKeyPem);
-    const [encodedHeader, encodedPayload, encodedSignature] = jwt.split(".");
-    expect(JSON.parse(decodeBase64urlText(encodedHeader))).toEqual({
-      alg: "RS256",
-      typ: "JWT",
-    });
-    expect(JSON.parse(decodeBase64urlText(encodedPayload))).toEqual({
-      sub: "test",
-    });
-
-    const verified = await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      publicKey,
-      decodeBase64urlBytes(encodedSignature).buffer as ArrayBuffer,
-      new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`),
-    );
-    expect(verified).toBe(true);
-  });
-
-  test("Google ID トークンは isolate 内でキャッシュする", async () => {
-    const { privateKeyPem } = await generateRsaKeyPair();
-    let calls = 0;
-    globalThis.fetch = (async () => {
-      calls += 1;
-      return new Response(
-        JSON.stringify({ id_token: "id-token", expires_in: 3600 }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
+  test("コンテナへのリクエストはクライアント由来のメタデータを差し替える", () => {
+    const forwarded = containerRequest(
+      new Request("https://passkey.kantacky.com/api/v1/example?x=1", {
+        headers: {
+          "X-Forwarded-For": "203.0.113.1",
+          "X-Real-IP": "203.0.113.1",
+          "X-Client-IP": "203.0.113.1",
+          "X-Client-Country": "ZZ",
+          "CF-IPCountry": "ZZ",
+          "CF-Connecting-IP": "198.51.100.24",
+          Authorization: "Bearer user-token",
         },
-      );
-    }) as unknown as typeof fetch;
-
-    const key = JSON.stringify({
-      client_email: "worker@example.iam.gserviceaccount.com",
-      private_key: privateKeyPem,
-    });
-    const first = await getGoogleIdToken(
-      key,
-      "https://server.example",
-      "https://token.test/token",
+      }),
+      "198.51.100.24",
+      "JP",
     );
-    const second = await getGoogleIdToken(
-      key,
-      "https://server.example",
-      "https://token.test/token",
-    );
-
-    expect(first).toBe("id-token");
-    expect(second).toBe("id-token");
-    expect(calls).toBe(1);
+    const url = new URL(forwarded.url);
+    expect(url.pathname + url.search).toBe("/api/v1/example?x=1");
+    expect(forwarded.headers.get("x-client-ip")).toBe("198.51.100.24");
+    expect(forwarded.headers.get("x-client-country")).toBe("JP");
+    for (const name of [
+      "x-forwarded-for",
+      "x-real-ip",
+      "cf-ipcountry",
+      "cf-connecting-ip",
+    ])
+      expect(forwarded.headers.get(name)).toBeNull();
+    // happy-dom replaces Request in tests and drops browser-forbidden headers such as Cookie.
+    expect(forwarded.headers.get("authorization")).toBe("Bearer user-token");
   });
 });
 
-async function generateRsaKeyPair(): Promise<{
-  privateKeyPem: string;
-  publicKey: CryptoKey;
-}> {
-  const pair = await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: "SHA-256",
-    },
-    true,
-    ["sign", "verify"],
+describe("D1 outbound handler", () => {
+  test("バッチは原子的に実行され、BLOB は base64 で往復する", async () => {
+    const db = fakeD1();
+    const blob = btoa(String.fromCharCode(...new Uint8Array(64).fill(7)));
+    const ok = await d1(db, [
+      {
+        sql: "INSERT INTO users (id, user_handle, email, created_at) VALUES (?, ?, ?, ?)",
+        params: ["u1", { blob }, "a@example.com", 1],
+      },
+      {
+        sql: "SELECT user_handle, email FROM users WHERE email = ?",
+        params: ["A@example.com"],
+      },
+    ]);
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as {
+      results: Array<{ rows: Array<Record<string, unknown>>; changes: number }>;
+    };
+    expect(body.results[0].changes).toBe(1);
+    expect(body.results[1].rows).toEqual([
+      { user_handle: { blob }, email: "a@example.com" },
+    ]);
+
+    const guarded = await d1(db, [
+      {
+        sql: "UPDATE users SET email = ? WHERE id = ?",
+        params: ["b@example.com", "u1"],
+      },
+      {
+        sql: "INSERT INTO tx_guard (reason) SELECT ? WHERE NOT (0)",
+        params: ["flow_unavailable"],
+      },
+    ]);
+    expect(guarded.status).toBe(409);
+    expect(((await guarded.json()) as { error: string }).error).toContain(
+      "CHECK constraint failed: flow_unavailable",
+    );
+    const after = await d1(db, [
+      { sql: "SELECT email FROM users", params: [] },
+    ]);
+    expect(
+      ((await after.json()) as { results: Array<{ rows: unknown[] }> })
+        .results[0].rows,
+    ).toEqual([{ email: "a@example.com" }]);
+  });
+});
+
+describe("mail outbound handler", () => {
+  test("送信元は Worker 側で固定する", async () => {
+    const sent: unknown[] = [];
+    const EMAIL: EmailSender = {
+      async send(message) {
+        sent.push(message);
+        return { messageId: "m1" };
+      },
+    };
+    const response = await handleMailRequest(
+      new Request("http://mail.internal/send", {
+        method: "POST",
+        body: JSON.stringify({
+          to: "u@example.com",
+          subject: "s",
+          text: "t",
+          from: "evil@example.com",
+        }),
+      }),
+      { EMAIL, MAIL_FROM: "no-reply@mail.passkey.kantacky.com" },
+    );
+    expect(response.status).toBe(204);
+    expect(sent).toEqual([
+      {
+        from: "no-reply@mail.passkey.kantacky.com",
+        to: "u@example.com",
+        subject: "s",
+        text: "t",
+      },
+    ]);
+  });
+});
+
+function d1(
+  db: D1Database,
+  statements: Array<{ sql: string; params: unknown[] }>,
+) {
+  return handleD1Request(
+    new Request("http://d1.internal/batch", {
+      method: "POST",
+      body: JSON.stringify({ statements }),
+    }),
+    db,
   );
-  const pkcs8 = new Uint8Array(
-    await crypto.subtle.exportKey("pkcs8", pair.privateKey),
-  );
-  return {
-    privateKeyPem: pem("PRIVATE KEY", pkcs8),
-    publicKey: pair.publicKey,
+}
+
+/** Minimal D1 emulation on bun:sqlite with the production migrations applied. */
+function fakeD1(): D1Database {
+  const sqlite = new Database(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON");
+  const dir = join(import.meta.dir, "../../../server/migrations");
+  for (const file of readdirSync(dir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort())
+    sqlite.exec(readFileSync(join(dir, file), "utf8"));
+
+  const prepare = (sql: string) => {
+    let values: unknown[] = [];
+    const statement = {
+      bind(...params: unknown[]) {
+        values = params;
+        return statement;
+      },
+      run() {
+        const query = sqlite.prepare(sql);
+        const rows = query.all(...(values as never[])) as Array<
+          Record<string, unknown>
+        >;
+        const changes = /^\s*select/i.test(sql)
+          ? 0
+          : (sqlite.query("SELECT changes() AS n").get() as { n: number }).n;
+        return { results: rows, meta: { changes } };
+      },
+    };
+    return statement;
   };
-}
-
-function pem(label: string, bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  const base64 = btoa(binary);
-  const lines = base64.match(/.{1,64}/g) ?? [];
-  return `-----BEGIN ${label}-----\n${lines.join("\n")}\n-----END ${label}-----\n`;
-}
-
-function decodeBase64urlText(value: string): string {
-  return new TextDecoder().decode(decodeBase64urlBytes(value));
-}
-
-function decodeBase64urlBytes(value: string): Uint8Array {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1)
-    bytes[index] = binary.charCodeAt(index);
-  return bytes;
+  return {
+    prepare,
+    async batch(statements: Array<ReturnType<typeof prepare>>) {
+      return sqlite.transaction(() => statements.map((s) => s.run()))();
+    },
+  } as unknown as D1Database;
 }

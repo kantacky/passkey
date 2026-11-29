@@ -9,12 +9,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "test": "bun test",
-    "test:worker": "bun run scripts/test-worker.ts",
     "build": "bun run build:client && cf build",
     "deploy": "bun run build:client && cf deploy",
     "build:client": "bun run routes && bun run scripts/build-client.ts"
   },
   "dependencies": {
+    "@cloudflare/containers": "0.3.7",
     "@tanstack/react-query": "5.81.5",
     "@tanstack/react-router": "1.121.34",
     "react": "19.1.0",

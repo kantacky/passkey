@@ -1,14 +1,19 @@
-import { getGoogleIdToken } from "./google-auth";
+import { getContainer } from "@cloudflare/containers";
+import { type ContainerEnv, PasskeyServer } from "./container";
+import { cloudflareCountry, containerRequest, rateLimitKey } from "./http";
 
-export interface Env {
-  CLOUD_RUN_URL: string;
-  RP_ID: string;
+export { ContainerProxy } from "@cloudflare/containers";
+export { PasskeyServer };
+
+export interface Env extends ContainerEnv {
+  PASSKEY_SERVER: DurableObjectNamespace<PasskeyServer>;
   APPLE_TEAM_ID: string;
-  GOOGLE_SERVICE_ACCOUNT_KEY: string;
-  GOOGLE_TOKEN_URL?: string;
   API_RATE_LIMIT?: RateLimit;
   ASSETS?: Fetcher;
 }
+
+/** All state lives in D1, so a single named instance serves every request. */
+const CONTAINER_INSTANCE = "api";
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
@@ -54,7 +59,15 @@ export default {
     if (env.ASSETS) return env.ASSETS.fetch(request);
     return withSecurityHeaders(errorJson(404, "not_found", "Not found"));
   },
-};
+
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const response = await getContainer(
+      env.PASSKEY_SERVER,
+      CONTAINER_INSTANCE,
+    ).fetch("http://container/internal/cleanup", { method: "POST" });
+    if (!response.ok) throw new Error(`cleanup failed: ${response.status}`);
+  },
+} satisfies ExportedHandler<Env>;
 
 function appleAppSiteAssociation(env: Env): Response {
   const body = {
@@ -88,46 +101,9 @@ async function proxyApi(request: Request, env: Env): Promise<Response> {
     });
   }
 
-  const target = new URL(
-    new URL(request.url).pathname + new URL(request.url).search,
-    ensureTrailingSlash(env.CLOUD_RUN_URL),
+  return getContainer(env.PASSKEY_SERVER, CONTAINER_INSTANCE).fetch(
+    containerRequest(request, clientIp, cloudflareCountry(request)),
   );
-  const idToken = await getGoogleIdToken(
-    env.GOOGLE_SERVICE_ACCOUNT_KEY,
-    env.CLOUD_RUN_URL,
-    env.GOOGLE_TOKEN_URL,
-  );
-
-  const headers = new Headers(request.headers);
-  headers.delete("Host");
-  headers.delete("X-Forwarded-For");
-  headers.delete("X-Real-IP");
-  headers.delete("X-Client-IP");
-  headers.delete("CF-Connecting-IP");
-  headers.delete("CF-IPCountry");
-  headers.delete("X-Client-Country");
-  headers.delete("X-Serverless-Authorization");
-  headers.set("X-Client-IP", clientIp);
-  const country = cloudflareCountry(request);
-  if (country) headers.set("X-Client-Country", country);
-  headers.set("X-Serverless-Authorization", `Bearer ${idToken}`);
-
-  return fetch(target, {
-    method: request.method,
-    headers,
-    body:
-      request.method === "GET" || request.method === "HEAD"
-        ? undefined
-        : request.body,
-    redirect: "manual",
-  });
-}
-
-export function cloudflareCountry(request: Request): string | null {
-  const cf = (request as Request & { cf?: { country?: unknown } }).cf;
-  return typeof cf?.country === "string" && cf.country.length > 0
-    ? cf.country
-    : null;
 }
 
 async function isRateLimited(env: Env, clientIp: string): Promise<boolean> {
@@ -144,23 +120,6 @@ async function isRateLimited(env: Env, clientIp: string): Promise<boolean> {
     );
     return false;
   }
-}
-
-export function rateLimitKey(clientIp: string): string {
-  if (!clientIp.includes(":")) return clientIp;
-  if (clientIp.includes(".")) return clientIp;
-  const [leftPart, rightPart, extra] = clientIp.split("::");
-  if (extra !== undefined) return clientIp;
-  const left = leftPart ? leftPart.split(":") : [];
-  const right = rightPart ? rightPart.split(":") : [];
-  const missing = 8 - left.length - right.length;
-  if (missing < 0) return clientIp;
-  const groups =
-    rightPart === undefined
-      ? left
-      : [...left, ...Array<string>(missing).fill("0"), ...right];
-  if (groups.length !== 8) return clientIp;
-  return `${groups.slice(0, 4).join(":")}::`;
 }
 
 function errorJson(
@@ -183,8 +142,4 @@ function withSecurityHeaders(response: Response): Response {
   for (const [name, value] of Object.entries(SECURITY_HEADERS))
     secured.headers.set(name, value);
   return secured;
-}
-
-function ensureTrailingSlash(value: string): string {
-  return value.endsWith("/") ? value : `${value}/`;
 }

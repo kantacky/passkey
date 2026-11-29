@@ -5,6 +5,7 @@
     "": {
       "name": "passkey-web",
       "dependencies": {
+        "@cloudflare/containers": "0.3.7",
         "@tanstack/react-query": "5.81.5",
         "@tanstack/react-router": "1.121.34",
         "react": "19.1.0",
@@ -84,6 +85,8 @@
     "@cloudflare/build-output-utils": ["@cloudflare/build-output-utils@1.0.0-rc.4", "https://npm.flatt.tech/@cloudflare/build-output-utils/-/build-output-utils-1.0.0-rc.4.tgz", { "dependencies": { "@cloudflare/config": "1.0.0-rc.4" } }, "sha512-r9hIXGl5df0T46gwCZB+IOj3cviIIPivBtAGoy+7xa2JhEXR2BiknPWx6eLG/SWs6SeYUK4EMUcFDHPqtTiuDg=="],
 
     "@cloudflare/config": ["@cloudflare/config@1.0.0-rc.4", "https://npm.flatt.tech/@cloudflare/config/-/config-1.0.0-rc.4.tgz", { "dependencies": { "zod": "4.6.6" } }, "sha512-/XMjR78UkEGL3ffbevmH6GTVrL5YtuX23ZHBm5t61CU1eAYUBj8MV4a/jSOPwQJTTSRm2WSNNSBOAxgE+H5R7A=="],
+
+    "@cloudflare/containers": ["@cloudflare/containers@0.3.7", "https://npm.flatt.tech/@cloudflare/containers/-/containers-0.3.7.tgz", {}, "sha512-DM9dm3FnIBSyiSJ1FLavKwl/lk3oAmTaynCzZQ9pZR0ncRPquSxkxd8Nu2MFILxmDDsPkxKsSNEh9mHHMty4Fw=="],
 
     "@cloudflare/kv-asset-handler": ["@cloudflare/kv-asset-handler@0.5.1", "https://npm.flatt.tech/@cloudflare/kv-asset-handler/-/kv-asset-handler-0.5.1.tgz", {}, "sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww=="],
 
