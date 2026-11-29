@@ -55,9 +55,9 @@ export default defineConfig({
         name: "passkey",
       }),
       EMAIL: bindings.sendEmail({
-        allowedSenderAddresses: [`no-reply@mail.${RP_ID}`],
+        allowedSenderAddresses: [`noreply@${RP_ID}`],
       }),
-      MAIL_FROM: bindings.text(`no-reply@mail.${RP_ID}`),
+      MAIL_FROM: bindings.text(`noreply@${RP_ID}`),
       RP_ID: bindings.text(RP_ID),
       APPLE_TEAM_ID: bindings.text("4YP7SQBLYV"),
     },

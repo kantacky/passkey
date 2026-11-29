@@ -51,7 +51,7 @@ flowchart LR
 - RP ID: `passkey.kantacky.com`（Web と iOS で共通）。実装では環境変数 `RP_ID` から読む（ローカル開発で `localhost` に切り替えるため）。
 - 許可 Origin: `https://<RP ID>`。iOS は Apple プラットフォームが同 Origin を送る。`apple-app-site-association` で関連付ける。
 - API を同一 Origin（`/api/v1`）で提供し、Cookie を `SameSite=Strict` にでき、CORS を不要にする。
-- メール送信: Cloudflare Email Service。送信ドメインはサブドメイン `mail.<RP ID>`（親ドメインの評判と分離）、送信元 `no-reply@mail.<RP ID>`。SPF / DKIM / DMARC を設定する（DMARC は `p=none` で開始し、レポート確認後に `quarantine` → `reject`）。トラッキング（開封・クリック）は無効化し、リンクを書き換えさせない。
+- メール送信: Cloudflare Email Service。送信ドメインは `<RP ID>`（`kantacky.com` 本体の評判と分離）、送信元 `noreply@<RP ID>`。SPF / DKIM / DMARC を設定する（Email Service が追加する DMARC は `p=reject`。送信元は Email Service だけなので整合する）。トラッキング（開封・クリック）は無効化し、リンクを書き換えさせない。
 - 対応プラットフォーム: iOS と Web のみ。Android アプリは対応しない（`assetlinks.json` は配信しない。Android 端末のブラウザからの Web 利用は可）。
 
 環境は本番のみ（ステージング環境は作らない）。動作確認はローカル（§9.1、§10 の開発サーバー）で行う。ローカルの RP ID は `localhost`。
@@ -699,7 +699,7 @@ server/
 ### 9.3 メール送信
 
 - API の応答を返した後に非同期で送信し、失敗時は指数バックオフで 3 回まで再試行する。最終失敗はエラーログにする。ユーザーへの応答は送信結果によらず同じにする。
-- 送信元は Worker の `MAIL_FROM`（`no-reply@mail.passkey.kantacky.com`）に固定し、コンテナからは指定させない。送信ドメインは Email Service でオンボーディングする。
+- 送信元は Worker の `MAIL_FROM`（`noreply@passkey.kantacky.com`）に固定し、コンテナからは指定させない。送信ドメインは Email Service でオンボーディングする。
 - `MAIL_ENDPOINT` 未設定時（ローカル開発）は送信しない。
 
 ### 9.4 マイグレーション

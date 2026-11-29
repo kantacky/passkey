@@ -129,12 +129,12 @@ describe("mail outbound handler", () => {
           from: "evil@example.com",
         }),
       }),
-      { EMAIL, MAIL_FROM: "no-reply@mail.passkey.kantacky.com" },
+      { EMAIL, MAIL_FROM: "noreply@passkey.kantacky.com" },
     );
     expect(response.status).toBe(204);
     expect(sent).toEqual([
       {
-        from: "no-reply@mail.passkey.kantacky.com",
+        from: "noreply@passkey.kantacky.com",
         to: "u@example.com",
         subject: "s",
         text: "t",

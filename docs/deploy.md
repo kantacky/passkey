@@ -23,9 +23,19 @@ CI/CD は使わず、ローカルの Cloudflare `cf` CLI から本番へ手動�
 
 ### 2.2 Email Service の送信ドメイン
 
-1. ダッシュボードの Email Service で `mail.passkey.kantacky.com` を送信ドメインとしてオンボーディングする。
-2. 案内どおり SPF / DKIM / DMARC（`p=none` で開始）の DNS レコードを追加し、検証完了を待つ。
-3. 送信元は `no-reply@mail.passkey.kantacky.com`（`MAIL_FROM` と `allowedSenderAddresses`）。
+作成済み（2026-11-29）。送信ドメインは `passkey.kantacky.com`、subdomain ID は `b15e998a5b8643f9a37792885803c427`、Return-Path は `cf-bounce.passkey.kantacky.com`、DKIM セレクタは `cf-bounce`。
+
+DNS の確認と修復:
+
+```sh
+cd web
+bunx cf email-sending subdomains dns status b15e998a5b8643f9a37792885803c427 --zone kantacky.com
+bunx cf email-sending subdomains dns fix b15e998a5b8643f9a37792885803c427 --zone kantacky.com
+```
+
+- `dns fix` で Return-Path（`cf-bounce.passkey.kantacky.com` の MX・SPF）、DKIM（`cf-bounce._domainkey`）、DMARC（`_dmarc.passkey.kantacky.com`、`p=reject`）が追加され、`status` は `ready`（2026-11-29 確認）。
+- 送信元は `noreply@passkey.kantacky.com`（`MAIL_FROM` と `allowedSenderAddresses`）。
+- 作り直す場合は `bunx cf email-sending subdomains create --zone kantacky.com --name passkey.kantacky.com`。
 
 ## 3. デプロイ
 
