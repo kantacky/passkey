@@ -26,7 +26,8 @@
     "dev.ts",
     "cloudflare.config.ts",
     "wrangler.config.ts",
-    "scripts"
+    "scripts",
+    ".storybook"
   ],
   "exclude": ["node_modules", "dist"]
 }
