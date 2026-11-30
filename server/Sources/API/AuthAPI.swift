@@ -1,5 +1,6 @@
 public import Core
 import Foundation
+import Logging
 public import Hummingbird
 public import HTTPTypes
 import NIOCore
@@ -377,6 +378,14 @@ struct APIErrorMiddleware<Context: RequestContext>: RouterMiddleware {
         } catch let error as AuthError {
             return try error.response(from: request, context: context)
         } catch {
+            context.logger.error(
+                "unhandled_error",
+                metadata: [
+                    "method": "\(request.method)",
+                    "path": "\(request.uri.path)",
+                    "error": "\(String(reflecting: error))",
+                ]
+            )
             var response = try context.responseEncoder.encode(
                 ErrorResponse(error: .init(code: "internal_server_error", message: "サーバーエラーが発生しました")),
                 from: request,
