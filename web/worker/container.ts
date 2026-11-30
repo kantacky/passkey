@@ -26,13 +26,6 @@ export class PasskeyServer extends Container<ContainerEnv> {
   enableInternet = false;
   pingEndpoint = "localhost/internal/ping";
 
-  static outboundByHost = {
-    [D1_HOST]: (request: Request, env: ContainerEnv) =>
-      handleD1Request(request, env.DB),
-    [MAIL_HOST]: (request: Request, env: ContainerEnv) =>
-      handleMailRequest(request, env),
-  };
-
   constructor(ctx: DurableObjectState, env: ContainerEnv) {
     super(ctx, env);
     this.envVars = {
@@ -43,3 +36,13 @@ export class PasskeyServer extends Container<ContainerEnv> {
     };
   }
 }
+
+// Assign after the class body: a `static outboundByHost = …` field is a [[Define]] under
+// `useDefineForClassFields`, which shadows Container's setter and never registers the handlers,
+// so ContainerProxy answers every intercepted request with 520.
+PasskeyServer.outboundByHost = {
+  [D1_HOST]: (request: Request, env: ContainerEnv) =>
+    handleD1Request(request, env.DB),
+  [MAIL_HOST]: (request: Request, env: ContainerEnv) =>
+    handleMailRequest(request, env),
+};
