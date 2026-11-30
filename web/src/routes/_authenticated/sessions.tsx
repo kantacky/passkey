@@ -1,7 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ErrorMessage, Page, StatusMessage } from "../../components/Feedback";
+import { Button } from "~/components/ui/button";
+import {
+  ErrorMessage,
+  Loading,
+  Page,
+  StatusMessage,
+} from "../../components/Feedback";
 import {
   ReauthenticationPrompt,
   useReauthenticatedAction,
@@ -39,40 +45,47 @@ function SessionsPage() {
       title="セッション"
       description="サインイン中の端末を確認し、不要なセッションを失効できます。"
     >
-      {sessions.isPending ? <p>読み込んでいます…</p> : null}
+      {sessions.isPending ? <Loading /> : null}
       {sessions.isError ? (
         <ErrorMessage>セッション一覧を読み込めませんでした。</ErrorMessage>
       ) : null}
       <StatusMessage>{message}</StatusMessage>
       {sessions.data ? (
         <>
-          <div className="card-list">
+          <div className="mt-4 grid gap-4">
             {sessions.data.map((session) => (
-              <article className="card" key={session.id}>
-                <div className="card-body">
+              <article
+                className="bg-card text-card-foreground flex gap-4 rounded-xl border p-4 shadow-sm"
+                key={session.id}
+              >
+                <div className="flex-1 space-y-3">
                   <h2>
                     {session.deviceLabel}
                     {session.isCurrent ? "（このセッション）" : ""}
                   </h2>
-                  <dl>
-                    <div>
-                      <dt>作成日時</dt>
-                      <dd>{formatDate(session.createdAt)}</dd>
+                  <dl className="grid gap-1 text-sm">
+                    <div className="flex gap-4">
+                      <dt className="text-muted-foreground min-w-32">
+                        作成日時
+                      </dt>
+                      <dd className="m-0">{formatDate(session.createdAt)}</dd>
                     </div>
-                    <div>
-                      <dt>最終アクセス</dt>
-                      <dd>{formatDate(session.lastSeenAt)}</dd>
+                    <div className="flex gap-4">
+                      <dt className="text-muted-foreground min-w-32">
+                        最終アクセス
+                      </dt>
+                      <dd className="m-0">{formatDate(session.lastSeenAt)}</dd>
                     </div>
                   </dl>
                   {!session.isCurrent ? (
-                    <button
+                    <Button
                       type="button"
-                      className="danger"
+                      variant="destructive"
                       onClick={() => action.perform({ type: "one", session })}
                       disabled={action.busy}
                     >
                       このセッションを失効
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </article>
@@ -83,14 +96,14 @@ function SessionsPage() {
               他のセッションをすべてサインアウト
             </h2>
             <p>この端末以外でサインイン中のセッションをすべて失効します。</p>
-            <button
+            <Button
               type="button"
-              className="danger"
+              variant="destructive"
               onClick={() => action.perform({ type: "others" })}
               disabled={action.busy || sessions.data.length <= 1}
             >
               他のセッションをすべてサインアウト
-            </button>
+            </Button>
           </section>
         </>
       ) : null}

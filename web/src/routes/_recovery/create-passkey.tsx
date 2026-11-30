@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button } from "~/components/ui/button";
 import { Page } from "../../components/Feedback";
 import {
   PasskeyCreation,
@@ -47,12 +48,12 @@ function RecoveryCreatePasskeyPage() {
               このパスキーはこの端末（またはセキュリティキー）でのみ使えます。
             </p>
           ) : null}
-          <button
+          <Button
             type="button"
             onClick={() => void navigate({ to: "/passkeys" })}
           >
             パスキー一覧を確認
-          </button>
+          </Button>
         </section>
       ) : (
         <PasskeyCreation

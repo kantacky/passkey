@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { Button } from "~/components/ui/button";
 import { isApiError } from "../lib/api";
 import { reauthenticate } from "../lib/passkey-actions";
 import { classifyWebAuthnError, webAuthnErrorMessage } from "../lib/webauthn";
@@ -86,7 +87,7 @@ export function ReauthenticationPrompt({
   if (!visible) return null;
   return (
     <section
-      className="reauthentication"
+      className="mt-6 space-y-3 border-t pt-4"
       aria-labelledby="reauthentication-heading"
     >
       <h2 id="reauthentication-heading">続行するには再認証が必要です</h2>
@@ -95,9 +96,9 @@ export function ReauthenticationPrompt({
       </p>
       <ErrorMessage>{error}</ErrorMessage>
       <StatusMessage>{busy ? "パスキーで確認しています…" : ""}</StatusMessage>
-      <button type="button" onClick={onReauthenticate} disabled={busy}>
+      <Button type="button" onClick={onReauthenticate} loading={busy}>
         パスキーで再認証
-      </button>
+      </Button>
     </section>
   );
 }

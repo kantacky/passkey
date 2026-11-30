@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Button } from "~/components/ui/button";
 import { isApiError } from "../lib/api";
 import { registerPasskey } from "../lib/passkey-actions";
 import {
@@ -87,13 +88,13 @@ export function PasskeyCreation({
           ? "端末の案内に従ってパスキーを作成してください。"
           : ""}
       </StatusMessage>
-      <button
+      <Button
         type="button"
         onClick={() => mutation.mutate()}
-        disabled={mutation.isPending}
+        loading={mutation.isPending}
       >
         パスキーを作成
-      </button>
+      </Button>
     </section>
   );
 }

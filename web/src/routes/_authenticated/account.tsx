@@ -1,8 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import { EmailVerificationFlow } from "../../components/EmailVerificationFlow";
-import { ErrorMessage, Page, StatusMessage } from "../../components/Feedback";
+import {
+  ErrorMessage,
+  Loading,
+  Page,
+  StatusMessage,
+} from "../../components/Feedback";
 import {
   ReauthenticationPrompt,
   useReauthenticatedAction,
@@ -44,7 +52,7 @@ function AccountPage() {
           email={me.data.email}
         />
       ) : null}
-      {me.isPending ? <p>読み込んでいます…</p> : null}
+      {me.isPending ? <Loading /> : null}
       {me.isError ? (
         <ErrorMessage>アカウント情報を読み込めませんでした。</ErrorMessage>
       ) : null}
@@ -94,9 +102,9 @@ function EmailChangeSection({
       <ErrorMessage>{error}</ErrorMessage>
       <StatusMessage>{complete}</StatusMessage>
       {!ready && !complete ? (
-        <button type="button" onClick={() => void begin()} disabled={busy}>
-          {busy ? "再認証しています…" : "再認証して変更を始める"}
-        </button>
+        <Button type="button" onClick={() => void begin()} loading={busy}>
+          再認証して変更を始める
+        </Button>
       ) : null}
       {ready && !complete ? (
         <EmailVerificationFlow
@@ -160,8 +168,8 @@ function DeleteAccountSection({
         アカウント、パスキー、セッション、確認用のデータをすべて削除します。この操作は取り消せません。
       </p>
       <form onSubmit={submit}>
-        <label htmlFor="delete-email">確認のためメールアドレスを再入力</label>
-        <input
+        <Label htmlFor="delete-email">確認のためメールアドレスを再入力</Label>
+        <Input
           id="delete-email"
           type="email"
           autoComplete="email"
@@ -170,9 +178,9 @@ function DeleteAccountSection({
           required
         />
         <ErrorMessage>{formError || action.error}</ErrorMessage>
-        <button type="submit" className="danger" disabled={action.busy}>
+        <Button type="submit" variant="destructive" loading={action.busy}>
           アカウントを削除
-        </button>
+        </Button>
       </form>
       <ReauthenticationPrompt
         visible={action.needsReauthentication}

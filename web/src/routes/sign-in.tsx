@@ -1,5 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import { ErrorMessage, Page, StatusMessage } from "../components/Feedback";
 import { isApiError } from "../lib/api";
 import { authenticateWithPasskey } from "../lib/passkey-actions";
@@ -102,8 +105,8 @@ function SignInPage() {
       description="パスキーでサインインしてください。メールアドレス欄から保存済みのパスキーを選ぶこともできます。"
     >
       <form onSubmit={(event) => event.preventDefault()}>
-        <label htmlFor="sign-in-email">メールアドレス</label>
-        <input
+        <Label htmlFor="sign-in-email">メールアドレス</Label>
+        <Input
           id="sign-in-email"
           type="email"
           autoComplete="username webauthn"
@@ -117,15 +120,14 @@ function SignInPage() {
               ? "メールアドレス欄にパスキーの候補が表示されます。"
               : "このブラウザではオートフィルに対応していないため、ボタンからサインインしてください。"}
         </StatusMessage>
-        <button
-          type="button"
-          onClick={() => void modalSignIn()}
-          disabled={busy}
-        >
-          {busy ? "確認中…" : "パスキーでサインイン"}
-        </button>
+        <Button type="button" onClick={() => void modalSignIn()} loading={busy}>
+          パスキーでサインイン
+        </Button>
       </form>
-      <nav className="links" aria-label="その他の操作">
+      <nav
+        className="mt-6 flex flex-wrap gap-4 text-sm"
+        aria-label="その他の操作"
+      >
         <Link to="/sign-up">アカウントを作成</Link>
         <Link to="/recover">アカウントを回復</Link>
       </nav>

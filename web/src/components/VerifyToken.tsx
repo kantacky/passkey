@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api, isApiError } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
-import { ErrorMessage, StatusMessage } from "./Feedback";
+import { ErrorMessage, Loading, StatusMessage } from "./Feedback";
 
 type VerifyResponse = {
   status?: string;
@@ -102,9 +102,7 @@ export function VerifyToken({
           アプリがインストールされていない場合は、このページの案内に従って登録を始めた画面でコードを入力してください。
         </p>
       ) : null}
-      {state === "loading" ? (
-        <StatusMessage>確認しています…</StatusMessage>
-      ) : null}
+      {state === "loading" ? <Loading label="確認しています…" /> : null}
       {state === "success" ? <StatusMessage>{message}</StatusMessage> : null}
       {state === "error" || state === "missing" ? (
         <ErrorMessage>{message}</ErrorMessage>

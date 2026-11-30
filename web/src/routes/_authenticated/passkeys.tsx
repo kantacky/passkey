@@ -1,7 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ErrorMessage, Page, StatusMessage } from "../../components/Feedback";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import {
+  ErrorMessage,
+  Loading,
+  Page,
+  StatusMessage,
+} from "../../components/Feedback";
 import { registrationCompletion } from "../../components/PasskeyCreation";
 import {
   ReauthenticationPrompt,
@@ -53,13 +61,13 @@ function PasskeysPage() {
           別の端末やセキュリティキーを使えるように、パスキーを追加できます。追加前に再認証が必要です。
         </p>
         <ErrorMessage>{addAction.error}</ErrorMessage>
-        <button
+        <Button
           type="button"
           onClick={() => addAction.perform(null)}
-          disabled={addAction.busy}
+          loading={addAction.busy}
         >
           パスキーを追加
-        </button>
+        </Button>
         <ReauthenticationPrompt
           visible={addAction.needsReauthentication}
           busy={addAction.busy}
@@ -70,7 +78,7 @@ function PasskeysPage() {
       <StatusMessage>{completion}</StatusMessage>
       {completion ? <RevokeOthersButton /> : null}
       <RecoveryNotice recoveredAt={me.data?.recoveredAt ?? null} />
-      {passkeys.isPending ? <p>読み込んでいます…</p> : null}
+      {passkeys.isPending ? <Loading /> : null}
       {passkeys.isError ? (
         <ErrorMessage>パスキー一覧を読み込めませんでした。</ErrorMessage>
       ) : null}
@@ -89,7 +97,10 @@ function RecoveryNotice({ recoveredAt }: { recoveredAt: string | null }) {
   const until = new Date(new Date(recoveredAt).getTime() + 24 * 60 * 60 * 1000);
   const restricted = until.getTime() > Date.now();
   return (
-    <div className="status" aria-live="polite">
+    <div
+      className="border-success/40 bg-card text-success space-y-1 rounded-lg border px-4 py-3 text-sm"
+      aria-live="polite"
+    >
       <p>
         アカウント回復が完了しました。紛失した端末のパスキーは削除してください。
       </p>
@@ -141,7 +152,10 @@ function PasskeyList({
     <section aria-labelledby="passkey-list-heading">
       <h2 id="passkey-list-heading">登録済みのパスキー</h2>
       {deleted ? (
-        <div className="status" aria-live="polite">
+        <div
+          className="border-success/40 bg-card space-y-2 rounded-lg border px-4 py-3 text-sm"
+          aria-live="polite"
+        >
           <p>
             パスキーを削除しました。このパスキーは今後どの端末でも使えません。
             {signalMessage}
@@ -155,7 +169,7 @@ function PasskeyList({
           <RevokeOthersButton />
         </div>
       ) : null}
-      <div className="card-list">
+      <div className="mt-4 grid gap-4">
         {passkeys.map((passkey) => (
           <PasskeyCard
             key={passkey.id}
@@ -167,31 +181,31 @@ function PasskeyList({
       </div>
       {deleteTarget ? (
         <section
-          className="confirmation"
+          className="mt-6 space-y-3 border-t pt-4"
           aria-labelledby="delete-passkey-heading"
         >
           <h2 id="delete-passkey-heading">このパスキーを削除しますか？</h2>
           <p>削除すると、このパスキーではサインインできなくなります。</p>
-          <div className="card highlighted">
+          <div className="border-destructive bg-card mt-2 rounded-xl border p-4 ring-3 ring-destructive/20">
             <strong>{displayName(deleteTarget)}</strong>
           </div>
           <ErrorMessage>{deleteAction.error}</ErrorMessage>
-          <div className="actions">
-            <button
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button
               type="button"
-              className="secondary"
+              variant="outline"
               onClick={() => setDeleteTarget(null)}
             >
               キャンセル
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="danger"
+              variant="destructive"
               onClick={() => deleteAction.perform(deleteTarget)}
-              disabled={deleteAction.busy}
+              loading={deleteAction.busy}
             >
               パスキーを削除
-            </button>
+            </Button>
           </div>
           <ReauthenticationPrompt
             visible={deleteAction.needsReauthentication}
@@ -233,32 +247,35 @@ function PasskeyCard({
   });
 
   return (
-    <article className="card">
-      <div className="passkey-icon" aria-hidden="true">
+    <article className="bg-card text-card-foreground flex gap-4 rounded-xl border p-4 shadow-sm">
+      <div
+        className="bg-muted text-muted-foreground flex size-14 shrink-0 items-center justify-center rounded-full [&_img]:size-8"
+        aria-hidden="true"
+      >
         {passkeyIconUrl(passkey) ? (
           <img src={passkeyIconUrl(passkey)} alt="" />
         ) : (
           <GenericPasskeyIcon />
         )}
       </div>
-      <div className="card-body">
+      <div className="flex-1 space-y-3">
         <h3>{displayName(passkey)}</h3>
-        <dl>
-          <div>
-            <dt>作成日時</dt>
-            <dd>{formatDate(passkey.createdAt)}</dd>
+        <dl className="grid gap-1 text-sm">
+          <div className="flex gap-4">
+            <dt className="text-muted-foreground min-w-32">作成日時</dt>
+            <dd className="m-0">{formatDate(passkey.createdAt)}</dd>
           </div>
-          <div>
-            <dt>最終使用日時</dt>
-            <dd>
+          <div className="flex gap-4">
+            <dt className="text-muted-foreground min-w-32">最終使用日時</dt>
+            <dd className="m-0">
               {passkey.lastUsedAt
                 ? formatDate(passkey.lastUsedAt)
                 : "まだ使用されていません"}
             </dd>
           </div>
-          <div>
-            <dt>同期</dt>
-            <dd>
+          <div className="flex gap-4">
+            <dt className="text-muted-foreground min-w-32">同期</dt>
+            <dd className="m-0">
               {passkey.backupEligible
                 ? passkey.backupState
                   ? "同期されます"
@@ -268,7 +285,7 @@ function PasskeyCard({
           </div>
         </dl>
         {!passkey.backupState ? (
-          <p>
+          <p className="text-muted-foreground text-sm">
             このパスキーはこの端末（またはセキュリティキー）でのみ使えます。
           </p>
         ) : null}
@@ -279,8 +296,8 @@ function PasskeyCard({
               rename.mutate();
             }}
           >
-            <label htmlFor={`rename-${passkey.id}`}>パスキー名</label>
-            <input
+            <Label htmlFor={`rename-${passkey.id}`}>パスキー名</Label>
+            <Input
               id={`rename-${passkey.id}`}
               value={name}
               minLength={1}
@@ -288,39 +305,42 @@ function PasskeyCard({
               onChange={(event) => setName(event.currentTarget.value)}
             />
             <ErrorMessage>{error}</ErrorMessage>
-            <div className="actions">
-              <button type="submit" disabled={rename.isPending}>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Button type="submit" loading={rename.isPending}>
                 保存
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="secondary"
+                variant="outline"
                 onClick={() => setEditing(false)}
               >
                 キャンセル
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
-          <div className="actions">
-            <button
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button
               type="button"
-              className="secondary"
+              variant="outline"
               onClick={() => setEditing(true)}
             >
               名前を変更
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="danger"
+              variant="destructive"
               onClick={onDelete}
               disabled={onlyOne}
               aria-describedby={onlyOne ? `last-${passkey.id}` : undefined}
             >
               削除
-            </button>
+            </Button>
             {onlyOne ? (
-              <span id={`last-${passkey.id}`}>
+              <span
+                className="text-muted-foreground text-sm"
+                id={`last-${passkey.id}`}
+              >
                 別のパスキーを追加してから削除してください
               </span>
             ) : null}
@@ -349,14 +369,14 @@ function RevokeOthersButton() {
   });
   return (
     <div>
-      <button
+      <Button
         type="button"
-        className="secondary"
+        variant="outline"
         onClick={() => mutation.mutate()}
-        disabled={mutation.isPending}
+        loading={mutation.isPending}
       >
         他のセッションをすべてサインアウト
-      </button>
+      </Button>
       <StatusMessage>{message}</StatusMessage>
       <ErrorMessage>{error}</ErrorMessage>
     </div>

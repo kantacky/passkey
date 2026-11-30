@@ -6,6 +6,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button } from "~/components/ui/button";
 import { ErrorMessage } from "../components/Feedback";
 import type { Me } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
@@ -40,11 +41,17 @@ function AuthenticatedLayout() {
 
   return (
     <div>
-      <header className="app-header">
-        <Link to="/passkeys" className="brand">
+      <header className="bg-card flex items-center gap-6 border-b px-4 py-3">
+        <Link
+          to="/passkeys"
+          className="text-lg font-bold no-underline hover:no-underline"
+        >
           Passkey
         </Link>
-        <nav aria-label="アカウント設定">
+        <nav
+          aria-label="アカウント設定"
+          className="flex flex-1 gap-4 text-sm [&_a]:text-muted-foreground [&_a[aria-current=page]]:text-foreground [&_a[aria-current=page]]:font-semibold"
+        >
           <Link to="/passkeys" activeProps={{ "aria-current": "page" }}>
             パスキー
           </Link>
@@ -55,13 +62,14 @@ function AuthenticatedLayout() {
             アカウント
           </Link>
         </nav>
-        <button
+        <Button
           type="button"
-          className="secondary"
+          variant="outline"
+          size="sm"
           onClick={() => void logout()}
         >
           サインアウト
-        </button>
+        </Button>
       </header>
       <ErrorMessage>{error}</ErrorMessage>
       <Outlet />

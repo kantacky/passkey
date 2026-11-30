@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
+import { Button } from "~/components/ui/button";
 import { EmailVerificationFlow } from "../components/EmailVerificationFlow";
 import { Page } from "../components/Feedback";
 import {
@@ -42,12 +43,12 @@ function SignUpPage() {
               このパスキーはこの端末（またはセキュリティキー）でのみ使えます。
             </p>
           ) : null}
-          <button
+          <Button
             type="button"
             onClick={() => void navigate({ to: "/passkeys" })}
           >
             パスキー一覧へ進む
-          </button>
+          </Button>
         </section>
       ) : verified ? (
         <PasskeyCreation onCreated={complete} />

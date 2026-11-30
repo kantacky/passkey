@@ -1,5 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import {
   api,
   type EmailVerification,
@@ -170,8 +173,8 @@ export function EmailVerificationFlow({
       <form onSubmit={start} noValidate={false}>
         <h2>{title}</h2>
         <p>{description}</p>
-        <label htmlFor={`${purpose}-email`}>メールアドレス</label>
-        <input
+        <Label htmlFor={`${purpose}-email`}>メールアドレス</Label>
+        <Input
           id={`${purpose}-email`}
           type="email"
           autoComplete="email"
@@ -181,9 +184,9 @@ export function EmailVerificationFlow({
         />
         <ErrorMessage>{error}</ErrorMessage>
         <StatusMessage>{status}</StatusMessage>
-        <button type="submit" disabled={startMutation.isPending}>
-          {startMutation.isPending ? "送信中…" : submitLabel}
-        </button>
+        <Button type="submit" loading={startMutation.isPending}>
+          {submitLabel}
+        </Button>
       </form>
     );
   }
@@ -200,8 +203,8 @@ export function EmailVerificationFlow({
           コードの有効期限: 残り約 {Math.ceil(remainingSeconds / 60)} 分
         </p>
       ) : null}
-      <label htmlFor={`${purpose}-code`}>6 桁コード</label>
-      <input
+      <Label htmlFor={`${purpose}-code`}>6 桁コード</Label>
+      <Input
         ref={codeInputRef}
         id={`${purpose}-code`}
         type="text"
@@ -214,13 +217,13 @@ export function EmailVerificationFlow({
       />
       <ErrorMessage>{error}</ErrorMessage>
       <StatusMessage>{status}</StatusMessage>
-      <div className="actions">
-        <button type="submit" disabled={verifyMutation.isPending}>
-          {verifyMutation.isPending ? "確認中…" : "確認する"}
-        </button>
-        <button
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button type="submit" loading={verifyMutation.isPending}>
+          確認する
+        </Button>
+        <Button
           type="button"
-          className="secondary"
+          variant="outline"
           disabled={startMutation.isPending}
           onClick={() => {
             notifiedRef.current = false;
@@ -228,10 +231,10 @@ export function EmailVerificationFlow({
           }}
         >
           コードを再送
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="secondary"
+          variant="outline"
           onClick={() => {
             setFlowId(null);
             setCode("");
@@ -241,7 +244,7 @@ export function EmailVerificationFlow({
           }}
         >
           最初からやり直す
-        </button>
+        </Button>
       </div>
     </form>
   );
