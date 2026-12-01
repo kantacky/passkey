@@ -41,6 +41,7 @@ final class LivePasskeyService: NSObject, PasskeyService {
     platformRequest.displayName = options.user.displayName
     platformRequest.userVerificationPreference = .required
     platformRequest.attestationPreference = .none
+    platformRequest.excludedCredentials = platformDescriptors(from: options.excludeCredentials ?? [])
 
     let securityKeyProvider = ASAuthorizationSecurityKeyPublicKeyCredentialProvider(relyingPartyIdentifier: options.rp.id)
     let securityKeyRequest = securityKeyProvider.createCredentialRegistrationRequest(
