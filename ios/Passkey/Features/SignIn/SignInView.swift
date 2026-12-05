@@ -11,75 +11,64 @@ struct SignInView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("パスキーでサインイン")
-                        .font(.largeTitle.bold())
-                    Text("メールアドレス欄から保存済みのパスキーを選ぶか、ボタンからサインインできます。")
-                        .foregroundStyle(.secondary)
-                }
-
-                TextField("メールアドレス", text: Bindable(model).email)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textContentType(.username)
-                    .textFieldStyle(.roundedBorder)
-
-                Button {
-                    Task {
-                        if let session = await model.modalSignInButtonTapped() {
-                            await onSignedIn(session)
-                        }
-                    }
-                } label: {
-                    HStack {
-                        if model.isModalWorking { ProgressView() }
-                        Text("パスキーでサインイン")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.isModalWorking)
-
-                if let errorMessage = model.errorMessage {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
-                        .accessibilityAddTraits(.updatesFrequently)
-                }
-
-                VStack(spacing: 12) {
-                    NavigationLink("はじめて利用する") {
-                        SignUpView(
-                            model: SignUpViewModel(
-                                api: model.api,
-                                passkeyService: model.passkeyService,
-                                sessionStore: model.sessionStore
-                            ),
-                            onSignedIn: onSignedIn
-                        )
-                    }
-                    NavigationLink("パスキーを使えない場合（アカウント回復）") {
-                        RecoveryView(
-                            model: RecoveryViewModel(
-                                api: model.api,
-                                sessionStore: model.sessionStore
-                            ),
-                            onRecoverySession: onSignedIn
-                        )
+        VStack(spacing: 24) {
+            Button {
+                Task {
+                    if let session = await model.modalSignInButtonTapped() {
+                        await onSignedIn(session)
                     }
                 }
-                .frame(maxWidth: .infinity)
-
-                Link(
-                    "パスキーについてのヘルプ",
-                    destination: URL(string: "https://passkeys.dev/docs/intro/what-are-passkeys/")!
-                )
-                .font(.footnote)
+            } label: {
+                HStack {
+                    if model.isModalWorking { ProgressView() }
+                    Label("パスキーでサインイン", systemImage: "key.fill")
+                }
+                .padding(8)
             }
-            .padding()
+            .tint(.primary)
+            .buttonStyle(.glassProminent)
+            .buttonSizing(.flexible)
+            .disabled(model.isModalWorking)
+
+            if let errorMessage = model.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+
+            HStack(spacing: 12) {
+                NavigationLink("サインアップ") {
+                    SignUpView(
+                        model: SignUpViewModel(
+                            api: model.api,
+                            passkeyService: model.passkeyService,
+                            sessionStore: model.sessionStore
+                        ),
+                        onSignedIn: onSignedIn
+                    )
+                }
+                NavigationLink("アカウントを回復") {
+                    RecoveryView(
+                        model: RecoveryViewModel(
+                            api: model.api,
+                            sessionStore: model.sessionStore
+                        ),
+                        onRecoverySession: onSignedIn
+                    )
+                }
+            }
+
+            Link(
+                "パスキーについて",
+                destination: URL(
+                    string: "https://passkeys.dev/docs/intro/what-are-passkeys/"
+                )!
+            )
+            .font(.footnote)
         }
+        .padding()
+        .frame(maxWidth: .infinity)
         .onAppear { model.appeared() }
         .onDisappear { model.disappeared() }
     }
