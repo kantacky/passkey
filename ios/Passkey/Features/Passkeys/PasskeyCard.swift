@@ -30,12 +30,6 @@ struct PasskeyCard: View {
             } else {
                 LabeledContent("最終使用", value: "未使用")
             }
-            HStack {
-                Button("名前を変更", action: renameTapped)
-                Spacer()
-                Button("削除", role: .destructive, action: deleteTapped)
-                    .disabled(isOnlyPasskey)
-            }
             if isOnlyPasskey {
                 Text("別のパスキーを追加してから削除してください")
                     .font(.caption)
@@ -43,6 +37,13 @@ struct PasskeyCard: View {
             }
         }
         .padding(.vertical, 4)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !isOnlyPasskey {
+                Button("削除", systemImage: "trash", role: .destructive, action: deleteTapped)
+            }
+            Button("名前を変更", systemImage: "pencil", action: renameTapped)
+                .tint(.blue)
+        }
     }
 
     private var defaultName: String {
