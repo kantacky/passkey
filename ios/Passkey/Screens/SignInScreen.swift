@@ -25,7 +25,6 @@ struct SignInScreen: View {
                 }
                 .padding(8)
             }
-            .tint(.primary)
             .buttonStyle(.glassProminent)
             .buttonSizing(.flexible)
             .disabled(model.isModalWorking)
