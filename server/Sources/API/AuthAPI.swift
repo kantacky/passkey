@@ -341,7 +341,12 @@ public struct APIBuilder: Sendable {
     async throws -> AuthenticatedContext?
   {
     guard let token = credentials.sessionToken else { return nil }
-    return try await core.authenticate(token: token, allowRecovery: allowRecovery)
+    do {
+      return try await core.authenticate(token: token, allowRecovery: allowRecovery)
+    } catch let error as AuthError where error == .unauthenticated {
+      // 期限切れ・削除済みセッションの Cookie が残っていても、未認証として扱う
+      return nil
+    }
   }
 
   private func requiredAuth(_ request: Request, allowRecovery: Bool = false) async throws
