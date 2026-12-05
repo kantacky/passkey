@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
 FROM --platform=linux/amd64 swift:6.4.3-noble AS build
-WORKDIR /workspace
-COPY Package.swift Package.resolved ./
-COPY Sources ./Sources
-COPY Tests ./Tests
+# ビルドコンテキストはリポジトリルート。Sources/API/openapi.yaml が ../openapi へのシンボリックリンクのため。
+COPY openapi /workspace/openapi
+WORKDIR /workspace/server
+COPY server/Package.swift server/Package.resolved ./
+COPY server/Sources ./Sources
+COPY server/Tests ./Tests
 # Swift 6.4 places products under .build/out/Products/<config>-<triple>, so ask SwiftPM for the path.
 RUN swift build -c release --static-swift-stdlib --product passkey-server \
     && bin="$(swift build -c release --static-swift-stdlib --show-bin-path)" \

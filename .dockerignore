@@ -1,0 +1,6 @@
+*
+!openapi
+!server/Package.swift
+!server/Package.resolved
+!server/Sources
+!server/Tests

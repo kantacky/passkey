@@ -13,7 +13,7 @@ const apiServer = defineContainer({
   name: "passkey-server",
   image: {
     dockerfile: "../server/Containerfile",
-    buildContext: "../server",
+    buildContext: "..",
   },
   instanceType: "basic",
   maxInstances: 2,
