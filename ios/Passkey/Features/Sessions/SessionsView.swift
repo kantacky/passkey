@@ -31,22 +31,22 @@ struct SessionsView: View {
                                 LabeledContent("作成日時", value: session.createdAt, format: .dateTime)
                                 LabeledContent(
                                     "最終アクセス", value: session.lastSeenAt, format: .dateTime)
+                            }
+                            .padding(.vertical, 4)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if !session.current {
-                                    Button("このセッションを失効", role: .destructive) {
+                                    Button("失効", systemImage: "xmark.circle", role: .destructive) {
                                         Task { await model.revokeButtonTapped(session) }
                                     }
                                     .disabled(model.isWorking)
                                 }
                             }
-                            .padding(.vertical, 4)
                         }
                     }
-                } header: {
-                    Text("セッション")
                 }
 
                 Section {
-                    Button("他のセッションをすべてサインアウト") {
+                    Button("他のセッションをすべてサインアウト", role: .destructive) {
                         Task { await model.revokeOthersButtonTapped() }
                     }
                     .disabled(model.isWorking)
