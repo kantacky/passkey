@@ -25,13 +25,10 @@ nonisolated extension DependencyValues {
 private nonisolated struct AddPasskeyUseCaseImpl: Sendable {
     @Dependency(\.passkeyAPIGateway) private var passkeyAPIGateway
     @Dependency(\.passkeyAuthorizationGateway) private var passkeyAuthorizationGateway
-    @Dependency(\.reauthenticationService) private var reauthenticationService
 
     func execute() async throws -> PasskeyCredential? {
-        try await reauthenticationService.withReauthentication {
-            let options = try await passkeyAPIGateway.registrationOptions(nil)
-            let credential = try await passkeyAuthorizationGateway.createPasskey(options)
-            return try await passkeyAPIGateway.register(credential, nil).passkey
-        }
+        let options = try await passkeyAPIGateway.registrationOptions(nil)
+        let credential = try await passkeyAuthorizationGateway.createPasskey(options)
+        return try await passkeyAPIGateway.register(credential, nil).passkey
     }
 }

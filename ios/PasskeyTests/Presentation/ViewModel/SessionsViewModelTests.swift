@@ -72,17 +72,4 @@ struct SessionsViewModelTests {
             #expect(viewModel.noticeMessage == nil)
         }
     }
-
-    @Test("再認証を取り消してもエラーを表示しない")
-    func reauthenticationCancelled() async {
-        let env = TestEnvironment.signedIn()
-        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
-        env.server.stubError("POST", "/sessions/revoke-others", status: 403, code: "reauthentication_required")
-        env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
-        await env.run {
-            let viewModel = SessionsViewModel()
-            await viewModel.send(.revokeOthersButtonTapped).value
-            #expect(viewModel.errorMessage == nil)
-        }
-    }
 }

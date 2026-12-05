@@ -25,12 +25,9 @@ nonisolated extension DependencyValues {
 private nonisolated struct DeletePasskeyUseCaseImpl: Sendable {
     @Dependency(\.passkeyAPIGateway) private var passkeyAPIGateway
     @Dependency(\.credentialSignalGateway) private var credentialSignalGateway
-    @Dependency(\.reauthenticationService) private var reauthenticationService
 
     func execute(id: String) async throws -> Void {
-        let acceptedCredentialIDs = try await reauthenticationService.withReauthentication {
-            try await passkeyAPIGateway.deletePasskey(id)
-        }
+        let acceptedCredentialIDs = try await passkeyAPIGateway.deletePasskey(id)
         if let user = try? await passkeyAPIGateway.me(),
             let userHandle = Data(base64URLEncoded: user.userHandle)
         {

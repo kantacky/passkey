@@ -62,6 +62,13 @@ class PasskeyUITestCase: XCTestCase {
         element(identifier).typeText(text)
     }
 
+    /// 本人確認のシートで、メールに届いたコードを入力して確認する
+    @MainActor func reauthenticate(file: StaticString = #filePath, line: UInt = #line) {
+        tap("reauthentication.sendCodeButton", file: file, line: line)
+        type(Self.code, into: "reauthentication.codeTextField", file: file, line: line)
+        tap("reauthentication.verifyButton", file: file, line: line)
+    }
+
     @MainActor func swipeAction(_ action: String, onCellContaining label: String) {
         let cell = cell(containing: label)
         XCTAssertTrue(cell.waitForExistence(timeout: 5), "\(label) の行が見つかりません")

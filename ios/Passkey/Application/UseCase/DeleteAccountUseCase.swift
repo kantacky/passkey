@@ -5,7 +5,7 @@ import Foundation
 /// アカウントを削除し、端末のセッションを破棄する
 @DependencyClient
 nonisolated struct DeleteAccountUseCase: Sendable {
-    var execute: @Sendable (_ email: String, _ userHandle: String) async throws -> Void
+    var execute: @Sendable (_ userHandle: String) async throws -> Void
 }
 
 nonisolated extension DeleteAccountUseCase: DependencyKey {
@@ -27,12 +27,9 @@ private nonisolated struct DeleteAccountUseCaseImpl: Sendable {
     @Dependency(\.emailVerificationFlowRepository) private var emailVerificationFlowRepository
     @Dependency(\.passkeyAPIGateway) private var passkeyAPIGateway
     @Dependency(\.credentialSignalGateway) private var credentialSignalGateway
-    @Dependency(\.reauthenticationService) private var reauthenticationService
 
-    func execute(email: String, userHandle: String) async throws -> Void {
-        try await reauthenticationService.withReauthentication {
-            try await passkeyAPIGateway.deleteAccount(email)
-        }
+    func execute(userHandle: String) async throws -> Void {
+        try await passkeyAPIGateway.deleteAccount()
         if let userHandle = Data(base64URLEncoded: userHandle) {
             try? await credentialSignalGateway.reportAllAcceptedCredentials(userHandle, [])
         }

@@ -102,21 +102,19 @@ struct AccountViewModelTests {
         #expect(env.sessionToken == nil)
     }
 
-    @Test("アカウント削除の確認を取り消すと入力を消す")
+    @Test("アカウント削除の確認を取り消せる")
     func deleteCancelled() async {
         let env = TestEnvironment.signedIn()
         await env.run {
             let viewModel = AccountViewModel(user: Fixture.domainUser, onSignedOut: {})
             viewModel.send(.deleteAccountButtonTapped)
             #expect(viewModel.showsDeleteConfirmation)
-            viewModel.send(.confirmationEmailChanged("user@example.com"))
             viewModel.send(.deleteCancelled)
             #expect(!viewModel.showsDeleteConfirmation)
-            #expect(viewModel.confirmationEmail == "")
         }
     }
 
-    @Test("確認用のメールアドレスを入れて削除するとアカウントを削除してサインアウトする")
+    @Test("削除を確認するとアカウントを削除してサインアウトする")
     func deleteAccount() async throws {
         let env = TestEnvironment.signedIn()
         env.server.stub("DELETE", "/me", .noContent)
@@ -124,18 +122,15 @@ struct AccountViewModelTests {
         await env.run {
             let viewModel = AccountViewModel(user: Fixture.domainUser, onSignedOut: { onSignedOut() })
             viewModel.send(.deleteAccountButtonTapped)
-            viewModel.send(.confirmationEmailChanged("user@example.com"))
             viewModel.send(.deleteConfirmed)
             #expect(!viewModel.showsDeleteConfirmation)
             await waitUntil { onSignedOut.count == 1 }
         }
         #expect(env.sessionToken == nil)
-        let request = try #require(env.server.requests("DELETE", "/me").first)
-        #expect(request.json?["email"] as? String == "user@example.com")
+        #expect(env.server.requests("DELETE", "/me").count == 1)
     }
 
     @Test("アカウント削除のエラーに応じた文言を表示する", arguments: [
-        ("recently_recovered", "アカウント回復から 24 時間はこの操作を実行できません"),
         ("invalid_request", "入力内容を確認してください"),
     ])
     func deleteAccountErrors(code: String, expected: String) async {
@@ -149,5 +144,34 @@ struct AccountViewModelTests {
             #expect(onSignedOut.count == 0)
         }
         #expect(env.sessionToken == "old-token")
+    }
+
+    @Test("本人確認を求められたらメールのコードで確認してから削除をやり直す")
+    func deleteAccountAfterReauthentication() async throws {
+        let env = TestEnvironment.signedIn()
+        env.server.stub(
+            "DELETE", "/me", .error(status: 403, code: "reauthentication_required"), .noContent)
+        env.server.stub(
+            "POST", "/email-verifications", status: 202,
+            json: Fixture.startEmailVerification())
+        env.server.stub(
+            "POST", "/email-verifications/\(Fixture.flowID.uuidString)/verify",
+            json: Fixture.verifyEmail(token: "reauth-token"))
+        let onSignedOut = CallCounter()
+        await env.run {
+            let viewModel = AccountViewModel(user: Fixture.domainUser, onSignedOut: { onSignedOut() })
+            viewModel.send(.deleteConfirmed)
+            await waitUntil { viewModel.reauthentication.isPresented }
+            #expect(viewModel.errorMessage == nil)
+            await viewModel.reauthentication.send(.sendCodeButtonTapped)?.value
+            #expect(viewModel.reauthentication.isCodeSent)
+            viewModel.reauthentication.send(.codeChanged("123456"))
+            await viewModel.reauthentication.send(.verifyButtonTapped)?.value
+            #expect(!viewModel.reauthentication.isPresented)
+            #expect(onSignedOut.count == 1)
+        }
+        let retried = try #require(env.server.requests("DELETE", "/me").last)
+        #expect(retried.header("Authorization") == "Bearer reauth-token")
+        #expect(env.sessionToken == nil)
     }
 }

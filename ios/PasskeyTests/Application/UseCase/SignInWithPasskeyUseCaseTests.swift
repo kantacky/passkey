@@ -21,8 +21,7 @@ struct SignInWithPasskeyUseCaseTests {
         #expect(env.sessionToken == "new-token")
         #expect(env.authenticator.assertionPresentations == [.modal])
         #expect(env.authenticator.assertionOptions.first?.rpId == "passkey.kantacky.com")
-        let options = try #require(env.server.requests("POST", "/authentications/options").first)
-        #expect(options.json?["reauth"] as? Bool == false)
+        #expect(env.server.requests("POST", "/authentications/options").count == 1)
         let assertion = try #require(env.server.requests("POST", "/authentications").first)
         #expect(assertion.json?["id"] as? String == FakeAuthenticator.credentialID)
     }

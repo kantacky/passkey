@@ -45,7 +45,6 @@ struct TestEnvironment {
             $0.sessionRepository = .liveValue
             $0.emailVerificationFlowRepository = .liveValue
             $0.passkeyAPIGateway = .liveValue
-            $0.reauthenticationService = .liveValue
 
             $0.addPasskeyUseCase = .liveValue
             $0.cancelPasskeyRequestUseCase = .liveValue
@@ -69,6 +68,7 @@ struct TestEnvironment {
             $0.startEmailVerificationUseCase = .liveValue
             $0.verifyEmailLinkUseCase = .liveValue
             $0.verifyRecoveryEmailUseCase = .liveValue
+            $0.verifyReauthenticationUseCase = .liveValue
             $0.verifySignUpEmailUseCase = .liveValue
         } operation: {
             try await operation()

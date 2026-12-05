@@ -5,7 +5,6 @@ struct AccountContent: View {
     let newEmail: String
     let code: String
     let emailChangeStep: AccountViewModel.EmailChangeStep
-    let confirmationEmail: String
     let showsDeleteConfirmation: Bool
     let isWorking: Bool
     let errorMessage: String?
@@ -52,18 +51,10 @@ struct AccountContent: View {
                     set: { _ in }
                 )
             ) {
-                TextField(
-                    "メールアドレスを再入力",
-                    text: Binding(
-                        get: { confirmationEmail }, set: { send(.confirmationEmailChanged($0)) })
-                )
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
                 Button("キャンセル", role: .cancel) { send(.deleteCancelled) }
                 Button("アカウントを削除", role: .destructive) { send(.deleteConfirmed) }
-                    .disabled(confirmationEmail.caseInsensitiveCompare(currentEmail) != .orderedSame)
             } message: {
-                Text("確認のため、現在のメールアドレスを再入力してください。")
+                Text("続行するには、現在のメールアドレスに届く確認コードで本人確認します。")
             }
         }
     }
@@ -106,13 +97,13 @@ struct AccountContent: View {
 #Preview {
     AccountContent(
         currentEmail: PreviewData.user.email, newEmail: "", code: "",
-        emailChangeStep: .inactive, confirmationEmail: "", showsDeleteConfirmation: false,
+        emailChangeStep: .inactive, showsDeleteConfirmation: false,
         isWorking: false, errorMessage: nil, noticeMessage: nil, send: { _ in })
 }
 
 #Preview("コード入力") {
     AccountContent(
         currentEmail: PreviewData.user.email, newEmail: "new@example.com", code: "",
-        emailChangeStep: .verifying, confirmationEmail: "", showsDeleteConfirmation: false,
+        emailChangeStep: .verifying, showsDeleteConfirmation: false,
         isWorking: false, errorMessage: nil, noticeMessage: nil, send: { _ in })
 }

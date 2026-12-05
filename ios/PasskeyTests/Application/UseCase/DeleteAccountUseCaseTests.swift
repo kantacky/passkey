@@ -14,11 +14,11 @@ struct DeleteAccountUseCaseTests {
 
         try await env.run {
             @Dependency(\.deleteAccountUseCase) var useCase
-            try await useCase.execute("user@example.com", Fixture.userHandle)
+            try await useCase.execute(Fixture.userHandle)
         }
 
         let request = try #require(env.server.requests("DELETE", "/me").first)
-        #expect(request.json?["email"] as? String == "user@example.com")
+        #expect(request.body == nil || request.body?.isEmpty == true)
         #expect(env.sessionToken == nil)
         #expect(env.storedFlowID == nil)
         #expect(
@@ -30,12 +30,12 @@ struct DeleteAccountUseCaseTests {
     @Test("削除に失敗すればセッションを残す")
     func failure() async {
         let env = TestEnvironment.signedIn()
-        env.server.stubError("DELETE", "/me", status: 400, code: "invalid_request")
+        env.server.stubError("DELETE", "/me", status: 403, code: "reauthentication_required")
 
         await #expect(throws: APIError.self) {
             try await env.run {
                 @Dependency(\.deleteAccountUseCase) var useCase
-                try await useCase.execute("wrong@example.com", Fixture.userHandle)
+                try await useCase.execute(Fixture.userHandle)
             }
         }
         #expect(env.sessionToken == "old-token")

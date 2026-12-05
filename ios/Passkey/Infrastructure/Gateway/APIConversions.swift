@@ -9,6 +9,7 @@ nonisolated extension Components.Schemas.VerificationPurpose {
         case .signup: self = .signup
         case .recovery: self = .recovery
         case .emailChange: self = .emailChange
+        case .reauthentication: self = .reauthentication
         }
     }
 }
@@ -95,8 +96,7 @@ nonisolated extension User {
             id: id,
             email: me.email,
             userHandle: me.userHandle,
-            kind: me.kind == .recovery ? .recovery : .normal,
-            recoveredAt: me.recoveredAt
+            kind: me.kind == .recovery ? .recovery : .normal
         )
     }
 }

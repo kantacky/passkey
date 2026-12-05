@@ -113,7 +113,6 @@ struct PasskeysViewModelTests {
 
     @Test("操作のエラーに応じた文言を表示する", arguments: [
         ("last_passkey", "別のパスキーを追加してから削除してください"),
-        ("recently_recovered", "アカウント回復から 24 時間はこの操作を実行できません"),
         ("other", "サーバーのメッセージ"),
     ])
     func deleteErrors(code: String, expected: String) async {

@@ -27,6 +27,7 @@ final class PasskeysViewModel {
     private(set) var renameCandidate: PasskeyCredential?
     private(set) var renameText = ""
     private(set) var showsRevokeOtherSessions = false
+    let reauthentication = ReauthenticationViewModel()
 
     @ObservationIgnored
     @Dependency(\.fetchPasskeysUseCase) private var fetchPasskeysUseCase
@@ -80,7 +81,7 @@ final class PasskeysViewModel {
     }
 
     private func addPasskey() async {
-        await performSensitiveWork {
+        await performSensitiveWork { [self] in
             let passkey = try await addPasskeyUseCase.execute()
             passkeys = try await fetchPasskeysUseCase.execute()
             if passkey?.backupEligible == false {
@@ -95,7 +96,7 @@ final class PasskeysViewModel {
     private func deletePasskey() async {
         guard let passkey = deletionCandidate else { return }
         deletionCandidate = nil
-        await performSensitiveWork {
+        await performSensitiveWork { [self] in
             try await deletePasskeyUseCase.execute(passkey.id)
             passkeys = try await fetchPasskeysUseCase.execute()
             noticeMessage = "パスキーを削除しました。このパスキーは今後どの端末でも使えません。端末のパスワード管理からもこのパスキーを削除できます。"
@@ -117,14 +118,14 @@ final class PasskeysViewModel {
     }
 
     private func revokeOtherSessions() async {
-        await performSensitiveWork {
+        await performSensitiveWork { [self] in
             try await revokeOtherSessionsUseCase.execute()
             showsRevokeOtherSessions = false
             noticeMessage = "他のセッションをすべてサインアウトしました。"
         }
     }
 
-    private func performSensitiveWork(_ operation: () async throws -> Void) async {
+    private func performSensitiveWork(_ operation: @escaping () async throws -> Void) async {
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
@@ -132,12 +133,16 @@ final class PasskeysViewModel {
             try await operation()
         } catch {
             if case PasskeyAuthorizationError.cancelled = error { return }
+            if let apiError = error as? APIError, apiError.isReauthenticationRequired {
+                reauthentication.request { [weak self] in
+                    await self?.performSensitiveWork(operation)
+                }
+                return
+            }
             if let apiError = error as? APIError {
                 switch apiError.errorCode {
                 case "last_passkey":
                     errorMessage = "別のパスキーを追加してから削除してください"
-                case "recently_recovered":
-                    errorMessage = "アカウント回復から 24 時間はこの操作を実行できません"
                 default:
                     errorMessage = apiError.errorDescription
                 }

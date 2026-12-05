@@ -13,6 +13,7 @@ final class AccountUITests: PasskeyUITestCase {
     private func sendEmailChangeCode() {
         type("changed@example.com", into: "account.newEmailTextField")
         tap("account.sendButton")
+        reauthenticate()
         assertExists(element("account.codeTextField"))
     }
 
@@ -63,35 +64,29 @@ final class AccountUITests: PasskeyUITestCase {
     }
 
     @MainActor
-    func test_メールアドレスを再入力するとアカウントを削除できる() {
+    func test_本人確認するとアカウントを削除できる() {
         openAccount()
 
         tap("account.deleteAccountButton")
         let alert = app.alerts["アカウントを削除しますか？"]
         assertExists(alert)
-        let deleteButton = alert.buttons["アカウントを削除"]
-        XCTAssertFalse(deleteButton.isEnabled)
-        let field = alert.textFields.firstMatch
-        field.tap()
-        field.typeText(Self.email)
-        XCTAssertTrue(deleteButton.isEnabled)
-        deleteButton.tap()
+        alert.buttons["アカウントを削除"].tap()
+        reauthenticate()
 
         assertSignedOut()
     }
 
     @MainActor
-    func test_異なるメールアドレスでは削除ボタンが押せない() {
+    func test_誤ったコードでは本人確認できない() {
         openAccount()
 
         tap("account.deleteAccountButton")
-        let alert = app.alerts["アカウントを削除しますか？"]
-        assertExists(alert)
-        let field = alert.textFields.firstMatch
-        field.tap()
-        field.typeText("other@example.com")
+        app.alerts["アカウントを削除しますか？"].buttons["アカウントを削除"].tap()
+        tap("reauthentication.sendCodeButton")
+        type("000000", into: "reauthentication.codeTextField")
+        tap("reauthentication.verifyButton")
 
-        XCTAssertFalse(alert.buttons["アカウントを削除"].isEnabled)
+        assertExists(text("コードが正しくありません"))
     }
 
     @MainActor

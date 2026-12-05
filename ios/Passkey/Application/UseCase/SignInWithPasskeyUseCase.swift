@@ -29,7 +29,7 @@ private nonisolated struct SignInWithPasskeyUseCaseImpl: Sendable {
     @Dependency(\.credentialSignalGateway) private var credentialSignalGateway
 
     func execute(presentation: AssertionPresentation) async throws -> Void {
-        let options = try await passkeyAPIGateway.authenticationOptions(false)
+        let options = try await passkeyAPIGateway.authenticationOptions()
         let assertion = try await passkeyAuthorizationGateway.assertPasskey(options, presentation)
         let token: String
         do {

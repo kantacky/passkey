@@ -24,11 +24,8 @@ nonisolated extension DependencyValues {
 
 private nonisolated struct RevokeOtherSessionsUseCaseImpl: Sendable {
     @Dependency(\.passkeyAPIGateway) private var passkeyAPIGateway
-    @Dependency(\.reauthenticationService) private var reauthenticationService
 
     func execute() async throws -> Void {
-        try await reauthenticationService.withReauthentication {
-            try await passkeyAPIGateway.revokeOtherSessions()
-        }
+        try await passkeyAPIGateway.revokeOtherSessions()
     }
 }

@@ -8,7 +8,7 @@ import Synchronization
 @DependencyClient
 nonisolated struct PasskeyAPIGateway: Sendable {
     var startEmailVerification:
-        @Sendable (_ email: String, _ purpose: VerificationPurpose) async throws
+        @Sendable (_ email: String?, _ purpose: VerificationPurpose) async throws
             -> EmailVerificationFlow
     var emailVerificationStatus:
         @Sendable (_ flow: EmailVerificationFlow) async throws -> VerificationStatus
@@ -21,7 +21,7 @@ nonisolated struct PasskeyAPIGateway: Sendable {
     var register:
         @Sendable (_ credential: RegistrationFinishRequest, _ flowSecret: String?) async throws
             -> RegistrationFinishResponse
-    var authenticationOptions: @Sendable (_ reauth: Bool) async throws -> AuthenticationOptions
+    var authenticationOptions: @Sendable () async throws -> AuthenticationOptions
     /// アサーションを検証し、発行されたセッショントークンを返す
     var authenticate: @Sendable (_ assertion: AssertionFinishRequest) async throws -> String
     var me: @Sendable () async throws -> User
@@ -34,7 +34,7 @@ nonisolated struct PasskeyAPIGateway: Sendable {
     var signOut: @Sendable () async throws -> Void
     var revokeSession: @Sendable (_ id: UUID) async throws -> Void
     var revokeOtherSessions: @Sendable () async throws -> Void
-    var deleteAccount: @Sendable (_ email: String) async throws -> Void
+    var deleteAccount: @Sendable () async throws -> Void
     /// API がセッション切れを返すたびに値を流す
     var sessionExpirations: @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
 }
@@ -80,7 +80,7 @@ private nonisolated struct PasskeyAPIGatewayImpl: Sendable {
     @Dependency(\.date.now) private var now
     @Dependency(\.sessionExpirationBroadcaster) private var sessionExpirationBroadcaster
 
-    func startEmailVerification(email: String, purpose: VerificationPurpose) async throws
+    func startEmailVerification(email: String?, purpose: VerificationPurpose) async throws
         -> EmailVerificationFlow
     {
         let output = try await perform {
@@ -157,9 +157,9 @@ private nonisolated struct PasskeyAPIGatewayImpl: Sendable {
         }
     }
 
-    func authenticationOptions(reauth: Bool) async throws -> AuthenticationOptions {
+    func authenticationOptions() async throws -> AuthenticationOptions {
         let output = try await perform {
-            try await $0.getAuthenticationOptions(body: .json(.init(reauth: reauth)))
+            try await $0.getAuthenticationOptions()
         }
         switch output {
         case .ok(let response):
@@ -259,8 +259,8 @@ private nonisolated struct PasskeyAPIGatewayImpl: Sendable {
         }
     }
 
-    func deleteAccount(email: String) async throws {
-        switch try await perform({ try await $0.deleteMe(body: .json(.init(email: email))) }) {
+    func deleteAccount() async throws {
+        switch try await perform({ try await $0.deleteMe() }) {
         case .noContent:
             return
         case .default(let statusCode, let error):

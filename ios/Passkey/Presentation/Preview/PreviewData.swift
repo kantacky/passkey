@@ -9,8 +9,7 @@
             id: UUID(uuidString: "5F2E0451-0000-0000-0000-000000000000")!,
             email: "user@example.com",
             userHandle: "dXNlci1oYW5kbGU",
-            kind: .normal,
-            recoveredAt: nil
+            kind: .normal
         )
 
         static let passkeys = [

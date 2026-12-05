@@ -13,12 +13,12 @@ struct AccountScreen: View {
             newEmail: viewModel.newEmail,
             code: viewModel.code,
             emailChangeStep: viewModel.emailChangeStep,
-            confirmationEmail: viewModel.confirmationEmail,
             showsDeleteConfirmation: viewModel.showsDeleteConfirmation,
             isWorking: viewModel.isWorking,
             errorMessage: viewModel.errorMessage,
             noticeMessage: viewModel.noticeMessage,
             send: viewModel.send
         )
+        .reauthenticationSheet(viewModel.reauthentication)
     }
 }

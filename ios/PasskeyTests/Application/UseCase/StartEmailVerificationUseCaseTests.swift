@@ -24,49 +24,7 @@ struct StartEmailVerificationUseCaseTests {
         #expect(env.keychain.string("active-flow-secret") == "flow-secret")
     }
 
-    @Test("再認証を求められたらパスキーで再認証してから送り直す")
-    func reauthenticates() async throws {
-        let env = TestEnvironment.signedIn()
-        env.server.stub(
-            "POST", "/email-verifications",
-            .error(status: 403, code: "reauthentication_required"),
-            .json(Fixture.startEmailVerification(), status: 202))
-        env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
-        env.server.stub("POST", "/authentications", json: Fixture.authentication(token: "reauth-token"))
-
-        let flow = try await env.run {
-            @Dependency(\.startEmailVerificationUseCase) var useCase
-            return try await useCase.execute("new@example.com", .emailChange)
-        }
-
-        #expect(flow.id == Fixture.flowID)
-        #expect(env.authenticator.assertionPresentations == [.modal])
-        let options = try #require(env.server.requests("POST", "/authentications/options").first)
-        #expect(options.json?["reauth"] as? Bool == true)
-        #expect(env.sessionToken == "reauth-token")
-        let retried = try #require(env.server.requests("POST", "/email-verifications").last)
-        #expect(retried.header("Authorization") == "Bearer reauth-token")
-    }
-
-    @Test("再認証を取り消すとフローを保存せずにエラーを投げる")
-    func reauthenticationCancelled() async {
-        let env = TestEnvironment.signedIn()
-        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
-        env.server.stubError("POST", "/email-verifications", status: 403, code: "reauthentication_required")
-        env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
-
-        await #expect(throws: PasskeyAuthorizationError.cancelled) {
-            try await env.run {
-                @Dependency(\.startEmailVerificationUseCase) var useCase
-                _ = try await useCase.execute("new@example.com", .emailChange)
-            }
-        }
-
-        #expect(env.storedFlowID == nil)
-        #expect(env.server.requests("POST", "/email-verifications").count == 1)
-    }
-
-    @Test("再認証以外のエラーでは再認証せずにエラーを投げる")
+    @Test("失敗するとフローを保存せずにエラーを投げる")
     func otherError() async {
         let env = TestEnvironment()
         env.server.stubError("POST", "/email-verifications", status: 400, code: "invalid_request")
@@ -78,6 +36,24 @@ struct StartEmailVerificationUseCaseTests {
             }
         }
 
-        #expect(env.authenticator.assertionPresentations.isEmpty)
+        #expect(env.storedFlowID == nil)
+    }
+
+    @Test("本人確認ではメールアドレスを送らずに確認メールを送信する")
+    func reauthentication() async throws {
+        let env = TestEnvironment.signedIn()
+        env.server.stub(
+            "POST", "/email-verifications", status: 202,
+            json: Fixture.startEmailVerification())
+
+        _ = try await env.run {
+            @Dependency(\.startEmailVerificationUseCase) var useCase
+            return try await useCase.execute(nil, .reauthentication)
+        }
+
+        let request = try #require(env.server.requests("POST", "/email-verifications").first)
+        #expect(request.json?["purpose"] as? String == "reauthentication")
+        #expect(request.json?["email"] == nil)
+        #expect(request.header("Authorization") == "Bearer old-token")
     }
 }

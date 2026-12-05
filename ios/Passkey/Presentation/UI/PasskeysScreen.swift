@@ -16,6 +16,7 @@ struct PasskeysScreen: View {
             showsRevokeOtherSessions: viewModel.showsRevokeOtherSessions,
             send: { viewModel.send($0) }
         )
+        .reauthenticationSheet(viewModel.reauthentication)
         .onAppear { viewModel.send(.onAppear) }
         .refreshable { await viewModel.send(.pulledToRefresh)?.value }
     }

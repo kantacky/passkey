@@ -11,7 +11,6 @@ final class AccountViewModel {
         case changeEmailButtonTapped
         case signOutButtonTapped
         case deleteAccountButtonTapped
-        case confirmationEmailChanged(String)
         case deleteConfirmed
         case deleteCancelled
     }
@@ -26,11 +25,11 @@ final class AccountViewModel {
     private(set) var newEmail = ""
     private(set) var code = ""
     private(set) var emailChangeStep = EmailChangeStep.inactive
-    private(set) var confirmationEmail = ""
     private(set) var showsDeleteConfirmation = false
     private(set) var isWorking = false
     private(set) var errorMessage: String?
     private(set) var noticeMessage: String?
+    let reauthentication = ReauthenticationViewModel()
 
     @ObservationIgnored
     @Dependency(\.startEmailVerificationUseCase) private var startEmailVerificationUseCase
@@ -70,19 +69,16 @@ final class AccountViewModel {
             }
         case .deleteAccountButtonTapped:
             showsDeleteConfirmation = true
-        case .confirmationEmailChanged(let email):
-            confirmationEmail = email
         case .deleteConfirmed:
             showsDeleteConfirmation = false
             Task { await deleteAccount() }
         case .deleteCancelled:
             showsDeleteConfirmation = false
-            confirmationEmail = ""
         }
     }
 
     private func startEmailChange() async {
-        await performSensitiveWork {
+        await performSensitiveWork { [self] in
             flow = try await startEmailVerificationUseCase.execute(newEmail, .emailChange)
             code = ""
             emailChangeStep = .verifying
@@ -118,13 +114,13 @@ final class AccountViewModel {
     }
 
     private func deleteAccount() async {
-        await performSensitiveWork {
-            try await deleteAccountUseCase.execute(confirmationEmail, userHandle)
+        await performSensitiveWork { [self] in
+            try await deleteAccountUseCase.execute(userHandle)
             onSignedOut()
         }
     }
 
-    private func performSensitiveWork(_ operation: () async throws -> Void) async {
+    private func performSensitiveWork(_ operation: @escaping () async throws -> Void) async {
         isWorking = true
         errorMessage = nil
         noticeMessage = nil
@@ -133,10 +129,14 @@ final class AccountViewModel {
             try await operation()
         } catch {
             if case PasskeyAuthorizationError.cancelled = error { return }
+            if let apiError = error as? APIError, apiError.isReauthenticationRequired {
+                reauthentication.request { [weak self] in
+                    await self?.performSensitiveWork(operation)
+                }
+                return
+            }
             if let apiError = error as? APIError {
                 switch apiError.errorCode {
-                case "recently_recovered":
-                    errorMessage = "アカウント回復から 24 時間はこの操作を実行できません"
                 case "invalid_request":
                     errorMessage = "入力内容を確認してください"
                 default:

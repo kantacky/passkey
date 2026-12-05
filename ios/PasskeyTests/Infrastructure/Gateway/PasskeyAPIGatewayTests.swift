@@ -30,12 +30,11 @@ struct PasskeyAPIGatewayTests {
 
         _ = try await env.run {
             @Dependency(\.passkeyAPIGateway) var gateway
-            return try await gateway.authenticationOptions(false)
+            return try await gateway.authenticationOptions()
         }
 
         let request = try #require(env.server.requests("POST", "/authentications/options").first)
         #expect(request.header("Authorization") == nil)
-        #expect(request.json?["reauth"] as? Bool == false)
     }
 
     @Test("フローの確認状態の取得ではフローのシークレットを付ける")
@@ -192,13 +191,13 @@ struct PasskeyAPIGatewayTests {
         }
     }
 
-    @Test("回復セッションのユーザー情報と回復日時を変換する")
+    @Test("回復セッションのユーザー情報を変換する")
     func meConversion() async throws {
         let env = TestEnvironment.signedIn()
         env.server.stub(
             "GET", "/me",
             json:
-                #"{"id":"\#(Fixture.userID)","email":"user@example.com","userHandle":"AAEC","kind":"recovery","recoveredAt":"2027-01-15T09:00:00.123Z"}"#
+                #"{"id":"\#(Fixture.userID)","email":"user@example.com","userHandle":"AAEC","kind":"recovery"}"#
         )
 
         let user = try await env.run {
@@ -208,8 +207,6 @@ struct PasskeyAPIGatewayTests {
 
         #expect(user.kind == .recovery)
         #expect(user.userHandle == "AAEC")
-        let recoveredAt = try #require(user.recoveredAt)
-        #expect(abs(recoveredAt.timeIntervalSince1970 - 1_800_003_600.123) < 0.001)
     }
 
     @Test("ユーザー ID が UUID でなければ不正な応答とする")

@@ -7,6 +7,7 @@ final class PasskeysUITests: PasskeyUITestCase {
         assertSignedIn()
 
         tap("passkeys.addButton")
+        reauthenticate()
 
         assertExists(text("新しいパスキー"))
         assertExists(text(containing: "パスキーを作成しました"))
@@ -18,6 +19,7 @@ final class PasskeysUITests: PasskeyUITestCase {
         assertSignedIn()
 
         tap("passkeys.addButton")
+        reauthenticate()
 
         XCTAssertFalse(text("新しいパスキー").waitForExistence(timeout: 2))
         XCTAssertTrue(text("YubiKey").exists)
@@ -84,6 +86,7 @@ final class PasskeysUITests: PasskeyUITestCase {
         XCTAssertFalse(element("passkeys.revokeOtherSessionsButton").exists)
 
         tap("passkeys.addButton")
+        reauthenticate()
         assertExists(element("passkeys.revokeOtherSessionsButton"))
         element("passkeys.revokeOtherSessionsButton").tap()
         assertExists(text("他のセッションをすべてサインアウトしました。"))
@@ -91,5 +94,18 @@ final class PasskeysUITests: PasskeyUITestCase {
         tab("セッション").tap()
         assertExists(text("この端末"))
         XCTAssertFalse(text("Mac").exists)
+    }
+
+    @MainActor
+    func test_本人確認をキャンセルするとパスキーは追加されない() {
+        launch(.signedIn)
+        assertSignedIn()
+
+        tap("passkeys.addButton")
+        assertExists(element("reauthentication.sendCodeButton"))
+        app.buttons["キャンセル"].tap()
+
+        assertDisappears(element("reauthentication.sendCodeButton"))
+        XCTAssertFalse(text("新しいパスキー").exists)
     }
 }

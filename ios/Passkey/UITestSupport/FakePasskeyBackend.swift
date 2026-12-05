@@ -32,6 +32,8 @@
             var tokens: [String: String] = [:]
             var otherSessionCount = 0
             var flows: [UUID: Flow] = [:]
+            /// メールで本人確認を済ませたセッションのトークン
+            var reauthenticatedTokens: Set<String> = []
         }
 
         private let state: Mutex<State>
@@ -85,6 +87,18 @@
 
                 switch route {
                 case "POST /email-verifications":
+                    let purpose = json["purpose"] as? String ?? "signup"
+                    if purpose == "reauthentication" {
+                        guard sessionKind == "normal", let email = state.email else {
+                            return Self.error(401, "unauthenticated")
+                        }
+                        let flow = Flow(id: UUID(), email: email, purpose: purpose)
+                        state.flows[flow.id] = flow
+                        return (202, ["id": flow.id.uuidString, "status": "pending", "secret": flow.id.uuidString])
+                    }
+                    if purpose == "email_change", !Self.isReauthenticated(state, token) {
+                        return Self.reauthenticationRequired
+                    }
                     let flow = Flow(
                         id: UUID(), email: json["email"] as? String ?? "",
                         purpose: json["purpose"] as? String ?? "signup")
@@ -121,6 +135,14 @@
                         let newToken = UUID().uuidString
                         state.tokens[newToken] = "normal"
                         return (200, ["status": "verified", "token": newToken, "email": flow.email])
+                    case "reauthentication":
+                        guard sessionKind == "normal" else { return Self.error(401, "unauthenticated") }
+                        if let token { state.tokens[token] = nil }
+                        let newToken = UUID().uuidString
+                        state.tokens[newToken] = "normal"
+                        state.reauthenticatedTokens.insert(newToken)
+                        state.flows[flowID] = nil
+                        return (200, ["status": "verified", "kind": "normal", "token": newToken])
                     default:
                         return (200, ["status": "verified"])
                     }
@@ -128,6 +150,9 @@
                 case "POST /registrations/options":
                     guard flowSecret != nil || sessionKind != nil else {
                         return Self.error(401, "unauthenticated")
+                    }
+                    if flowSecret == nil, sessionKind == "normal", !Self.isReauthenticated(state, token) {
+                        return Self.reauthenticationRequired
                     }
                     let email = state.email ?? "new@example.com"
                     return (200, [
@@ -165,6 +190,9 @@
                         state.tokens[newToken] = "normal"
                         response["token"] = newToken
                     } else if sessionKind == "normal" {
+                        guard Self.isReauthenticated(state, token) else {
+                            return Self.reauthenticationRequired
+                        }
                         state.passkeys.append(passkey)
                     } else {
                         return Self.error(401, "unauthenticated")
@@ -183,7 +211,7 @@
                     }
                     let newToken = UUID().uuidString
                     state.tokens[newToken] = "normal"
-                    return (200, ["user": Self.user(state), "token": newToken, "reauthenticated": false])
+                    return (200, ["user": Self.user(state), "token": newToken])
 
                 case "GET /me":
                     guard sessionKind != nil, state.email != nil else {
@@ -195,8 +223,8 @@
 
                 case "DELETE /me":
                     guard sessionKind != nil else { return Self.error(401, "unauthenticated") }
-                    guard json["email"] as? String == state.email else {
-                        return Self.error(400, "invalid_request", "メールアドレスが一致しません")
+                    guard Self.isReauthenticated(state, token) else {
+                        return Self.reauthenticationRequired
                     }
                     state = State()
                     return (204, nil)
@@ -246,6 +274,14 @@
 
         private static let currentSessionID = "22222222-2222-2222-2222-222222222222"
         private static let otherSessionID = "55555555-5555-5555-5555-555555555555"
+
+        private static var reauthenticationRequired: (Int, Any?) {
+            error(403, "reauthentication_required", "続行するには本人確認が必要です")
+        }
+
+        private static func isReauthenticated(_ state: State, _ token: String?) -> Bool {
+            token.map { state.reauthenticatedTokens.contains($0) } ?? false
+        }
 
         private static func error(_ status: Int, _ code: String, _ message: String = "エラーが発生しました")
             -> (Int, Any?)

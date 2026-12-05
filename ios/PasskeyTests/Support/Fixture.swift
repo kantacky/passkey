@@ -93,7 +93,7 @@ nonisolated enum Fixture {
 
     static let domainUser = User(
         id: UUID(uuidString: userID)!, email: "user@example.com", userHandle: userHandle,
-        kind: .normal, recoveredAt: nil)
+        kind: .normal)
 
     static let domainSession = UserSession(
         id: sessionID, deviceLabel: "iPhone",
