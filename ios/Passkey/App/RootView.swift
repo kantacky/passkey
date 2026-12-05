@@ -12,7 +12,7 @@ struct RootView: View {
             case .unauthenticated:
                 NavigationStack {
                     SignInScreen(
-                        model: SignInScreenModel(
+                        model: SignInViewModel(
                             api: model.api,
                             passkeyService: model.passkeyService,
                             signalService: model.signalService,
@@ -23,14 +23,16 @@ struct RootView: View {
                 }
             case .authenticated(let user):
                 if user.kind == .recovery {
-                    RecoveryCreatePasskeyScreen(
-                        model: RecoveryCreatePasskeyScreenModel(
-                            api: model.api,
-                            passkeyService: model.passkeyService,
-                            sessionStore: model.sessionStore
-                        ),
-                        onCompleted: model.didReceiveSession
-                    )
+                    NavigationStack {
+                        RecoveryCreatePasskeyScreen(
+                            model: RecoveryCreatePasskeyViewModel(
+                                api: model.api,
+                                passkeyService: model.passkeyService,
+                                sessionStore: model.sessionStore
+                            ),
+                            onCompleted: model.didReceiveSession
+                        )
+                    }
                 } else {
                     MainTabView(model: model, user: user)
                 }

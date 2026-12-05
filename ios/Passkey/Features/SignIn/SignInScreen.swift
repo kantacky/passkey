@@ -69,6 +69,7 @@ struct SignInScreen: View {
         }
         .padding()
         .frame(maxWidth: .infinity)
+        .navigationTitle("サインイン")
         .onAppear { model.appeared() }
         .onDisappear { model.disappeared() }
     }
