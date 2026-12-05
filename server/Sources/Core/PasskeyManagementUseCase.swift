@@ -12,6 +12,7 @@ public struct PasskeyPresentation: Codable, Sendable, Equatable {
   public var lastUsedAt: Date?
   public var backupEligible: Bool
   public var backupState: Bool
+  public var alg: Int
   public var transports: [String]
   public var signCountAnomalyAt: Date?
 }
@@ -77,6 +78,7 @@ extension AuthCore {
       lastUsedAt: passkey.lastUsedAt,
       backupEligible: passkey.backupEligible,
       backupState: passkey.backupState,
+      alg: passkey.alg,
       transports: passkey.transports,
       signCountAnomalyAt: passkey.signCountAnomalyAt
     )
