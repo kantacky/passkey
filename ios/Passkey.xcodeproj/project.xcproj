@@ -47,7 +47,7 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Passkey.app", "id": "4B2A83CB564EAA2B47B93B61", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/PasskeyTests.xctest", "id": "203D9FE3C7A134200CE11910", "index": false },
+        { "path": "<PRODUCTS>/PasskeyTests.xctest", "id": "203D9FE3C7A134200CE11910", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/PasskeyClient.framework", "id": "F19BEC0130C449BD002CF7F5", "type": "wrapper.framework", "index": false, "target-membership": [ "Passkey/frameworks" ] },
         { "path": "<PRODUCTS>/PasskeyUITests.xctest", "id": "F19BEF1D30C45210002CF7F5", "type": "wrapper.cfbundle", "index": false },
       ],
@@ -116,6 +116,7 @@
       ],
       "build-settings": {
         "BUNDLE_LOADER": "$(TEST_HOST)",
+        "DEVELOPMENT_TEAM": "4YP7SQBLYV",
         "GENERATE_INFOPLIST_FILE": "YES",
         "IPHONEOS_DEPLOYMENT_TARGET": "26.2",
         "LD_RUNPATH_SEARCH_PATHS": [
