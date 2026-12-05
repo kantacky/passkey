@@ -78,8 +78,13 @@ struct SignInScreen: View {
     NavigationStack {
         SignInScreen(
             model: SignInViewModel(
-                api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
-                signalService: PreviewCredentialSignalService(), sessionStore: PreviewSessionStore()
-            ), onSignedIn: { _ in })
+                api: PreviewAPIClient(),
+                passkeyService: PreviewPasskeyService(),
+                signalService: PreviewCredentialSignalService(),
+                sessionStore: PreviewSessionStore()
+            ),
+            onSignedIn: { _ in
+            }
+        )
     }
 }
