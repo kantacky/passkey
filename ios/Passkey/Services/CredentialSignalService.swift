@@ -2,36 +2,37 @@ import AuthenticationServices
 import Foundation
 
 enum CredentialSignalError: Error, Equatable {
-  case invalidBase64URL
+    case invalidBase64URL
 }
 
 protocol CredentialSignalService: Sendable {
-  func reportUnknownCredential(credentialID: Data) async throws
-  func reportAllAcceptedCredentials(userHandle: Data, acceptedCredentialIDs: [Data]) async throws
-  func reportUserDetailsUpdate(userHandle: Data, newName: String) async throws
+    func reportUnknownCredential(credentialID: Data) async throws
+    func reportAllAcceptedCredentials(userHandle: Data, acceptedCredentialIDs: [Data]) async throws
+    func reportUserDetailsUpdate(userHandle: Data, newName: String) async throws
 }
 
 struct LiveCredentialSignalService: CredentialSignalService {
-  func reportUnknownCredential(credentialID: Data) async throws {
-    try await ASCredentialDataManager().reportUnknownPublicKeyCredential(
-      relyingPartyIdentifier: PasskeyConfiguration.rpID,
-      credentialID: credentialID
-    )
-  }
+    func reportUnknownCredential(credentialID: Data) async throws {
+        try await ASCredentialDataManager().reportUnknownPublicKeyCredential(
+            relyingPartyIdentifier: PasskeyConfiguration.rpID,
+            credentialID: credentialID
+        )
+    }
 
-  func reportAllAcceptedCredentials(userHandle: Data, acceptedCredentialIDs: [Data]) async throws {
-    try await ASCredentialDataManager().reportAllAcceptedPublicKeyCredentials(
-      relyingPartyIdentifier: PasskeyConfiguration.rpID,
-      userHandle: userHandle,
-      acceptedCredentialIDs: acceptedCredentialIDs
-    )
-  }
+    func reportAllAcceptedCredentials(userHandle: Data, acceptedCredentialIDs: [Data]) async throws
+    {
+        try await ASCredentialDataManager().reportAllAcceptedPublicKeyCredentials(
+            relyingPartyIdentifier: PasskeyConfiguration.rpID,
+            userHandle: userHandle,
+            acceptedCredentialIDs: acceptedCredentialIDs
+        )
+    }
 
-  func reportUserDetailsUpdate(userHandle: Data, newName: String) async throws {
-    try await ASCredentialDataManager().reportPublicKeyCredentialUpdate(
-      relyingPartyIdentifier: PasskeyConfiguration.rpID,
-      userHandle: userHandle,
-      newName: newName
-    )
-  }
+    func reportUserDetailsUpdate(userHandle: Data, newName: String) async throws {
+        try await ASCredentialDataManager().reportPublicKeyCredentialUpdate(
+            relyingPartyIdentifier: PasskeyConfiguration.rpID,
+            userHandle: userHandle,
+            newName: newName
+        )
+    }
 }

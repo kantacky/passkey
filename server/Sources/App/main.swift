@@ -7,124 +7,130 @@ import Persistence
 
 @main
 struct PasskeyServerMain {
-    static func main() async throws {
-        LoggingSystem.bootstrap { label in JSONLogHandler(label: label) }
-        var initialLogger = Logger(label: "passkey.server")
-        initialLogger.logLevel = .info
-        let logger = initialLogger
-        let configuration = try ServerConfiguration.load()
-        let store = D1AuthStore(executor: HTTPD1Executor(endpoint: configuration.d1Endpoint))
-        let sender: any MailSender = configuration.mailEndpoint.map { CloudflareMailSender(endpoint: $0) as any MailSender } ?? NullMailSender()
-        if configuration.mailEndpoint == nil {
-            logger.warning("mail_not_configured", metadata: ["effect": "mail is dropped"])
-        }
-        let core = AuthCore(
-            store: store,
-            configuration: configuration.auth,
-            mailQueue: MailQueue(sender: sender, logger: logger),
-            logger: logger
-        )
-        let router = APIBuilder(core: core).router()
-        // Reachable only from the Worker (cron trigger); the public proxy forwards /api/v1/* exclusively.
-        router.post("/internal/cleanup") { _, _ -> HTTPResponse.Status in
-            let counts = try await core.cleanupExpiredRecords()
-            logger.info(
-                "cleanup_completed",
-                metadata: [
-                    "challenges": "\(counts.challenges)",
-                    "email_verifications": "\(counts.emailVerifications)",
-                    "sessions": "\(counts.sessions)",
-                    "rate_limit_counters": "\(counts.rateLimitCounters)",
-                ]
-            )
-            return .noContent
-        }
-        router.get("/internal/ping") { _, _ -> HTTPResponse.Status in .noContent }
-        let app = Application(
-            router: router,
-            configuration: .init(address: .hostname(configuration.host, port: configuration.port)),
-            logger: logger
-        )
-        try await app.runService()
+  static func main() async throws {
+    LoggingSystem.bootstrap { label in JSONLogHandler(label: label) }
+    var initialLogger = Logger(label: "passkey.server")
+    initialLogger.logLevel = .info
+    let logger = initialLogger
+    let configuration = try ServerConfiguration.load()
+    let store = D1AuthStore(executor: HTTPD1Executor(endpoint: configuration.d1Endpoint))
+    let sender: any MailSender =
+      configuration.mailEndpoint.map { CloudflareMailSender(endpoint: $0) as any MailSender }
+      ?? NullMailSender()
+    if configuration.mailEndpoint == nil {
+      logger.warning("mail_not_configured", metadata: ["effect": "mail is dropped"])
     }
+    let core = AuthCore(
+      store: store,
+      configuration: configuration.auth,
+      mailQueue: MailQueue(sender: sender, logger: logger),
+      logger: logger
+    )
+    let router = APIBuilder(core: core).router()
+    // Reachable only from the Worker (cron trigger); the public proxy forwards /api/v1/* exclusively.
+    router.post("/internal/cleanup") { _, _ -> HTTPResponse.Status in
+      let counts = try await core.cleanupExpiredRecords()
+      logger.info(
+        "cleanup_completed",
+        metadata: [
+          "challenges": "\(counts.challenges)",
+          "email_verifications": "\(counts.emailVerifications)",
+          "sessions": "\(counts.sessions)",
+          "rate_limit_counters": "\(counts.rateLimitCounters)",
+        ]
+      )
+      return .noContent
+    }
+    router.get("/internal/ping") { _, _ -> HTTPResponse.Status in .noContent }
+    let app = Application(
+      router: router,
+      configuration: .init(address: .hostname(configuration.host, port: configuration.port)),
+      logger: logger
+    )
+    try await app.runService()
+  }
 }
 
 struct ValidationError: Error, CustomStringConvertible {
-    var description: String
-    init(_ description: String) { self.description = description }
+  var description: String
+  init(_ description: String) { self.description = description }
 }
 
-
 struct JSONLogHandler: LogHandler {
-    let label: String
-    var metadata: Logger.Metadata = [:]
-    var logLevel: Logger.Level = .info
-    var metadataProvider: Logger.MetadataProvider?
+  let label: String
+  var metadata: Logger.Metadata = [:]
+  var logLevel: Logger.Level = .info
+  var metadataProvider: Logger.MetadataProvider?
 
-    init(label: String) {
-        self.label = label
+  init(label: String) {
+    self.label = label
+  }
+
+  subscript(metadataKey key: String) -> Logger.Metadata.Value? {
+    get { metadata[key] }
+    set { metadata[key] = newValue }
+  }
+
+  func log(event: LogEvent) {
+    var merged = metadata
+    if let eventMetadata = event.metadata {
+      for (key, value) in eventMetadata { merged[key] = value }
+    }
+    if let providerMetadata = metadataProvider?.get() {
+      for (key, value) in providerMetadata { merged[key] = value }
     }
 
-    subscript(metadataKey key: String) -> Logger.Metadata.Value? {
-        get { metadata[key] }
-        set { metadata[key] = newValue }
+    var fields: [(String, String)] = [
+      ("severity", jsonString(cloudLoggingSeverity(event.level))),
+      ("message", jsonString(event.message.description)),
+      ("logger", jsonString(label)),
+      ("source", jsonString(event.source)),
+      ("file", jsonString(event.file)),
+      ("function", jsonString(event.function)),
+      ("line", String(event.line)),
+    ]
+    for (key, value) in merged.sorted(by: { $0.key < $1.key }) {
+      fields.append((key, jsonMetadataValue(value)))
     }
-
-    func log(event: LogEvent) {
-        var merged = metadata
-        if let eventMetadata = event.metadata {
-            for (key, value) in eventMetadata { merged[key] = value }
-        }
-        if let providerMetadata = metadataProvider?.get() {
-            for (key, value) in providerMetadata { merged[key] = value }
-        }
-
-        var fields: [(String, String)] = [
-            ("severity", jsonString(cloudLoggingSeverity(event.level))),
-            ("message", jsonString(event.message.description)),
-            ("logger", jsonString(label)),
-            ("source", jsonString(event.source)),
-            ("file", jsonString(event.file)),
-            ("function", jsonString(event.function)),
-            ("line", String(event.line)),
-        ]
-        for (key, value) in merged.sorted(by: { $0.key < $1.key }) {
-            fields.append((key, jsonMetadataValue(value)))
-        }
-        if let error = event.error {
-            fields.append(("error", jsonString(String(describing: error))))
-        }
-        let body = "{" + fields.map { "\(jsonString($0.0)):\($0.1)" }.joined(separator: ",") + "}\n"
-        if let data = body.data(using: .utf8) {
-            FileHandle.standardOutput.write(data)
-        }
+    if let error = event.error {
+      fields.append(("error", jsonString(String(describing: error))))
     }
-
-    private func cloudLoggingSeverity(_ level: Logger.Level) -> String {
-        switch level {
-        case .trace, .debug: return "DEBUG"
-        case .info: return "INFO"
-        case .notice: return "NOTICE"
-        case .warning: return "WARNING"
-        case .error: return "ERROR"
-        case .critical: return "CRITICAL"
-        }
+    let body = "{" + fields.map { "\(jsonString($0.0)):\($0.1)" }.joined(separator: ",") + "}\n"
+    if let data = body.data(using: .utf8) {
+      FileHandle.standardOutput.write(data)
     }
+  }
 
-    private func jsonMetadataValue(_ value: Logger.Metadata.Value) -> String {
-        switch value {
-        case .string(let value): return jsonString(value)
-        case .stringConvertible(let value): return jsonString(value.description)
-        case .array(let values): return "[" + values.map(jsonMetadataValue).joined(separator: ",") + "]"
-        case .dictionary(let dictionary):
-            return "{" + dictionary.sorted(by: { $0.key < $1.key }).map { "\(jsonString($0.key)):\(jsonMetadataValue($0.value))" }.joined(separator: ",") + "}"
-        }
+  private func cloudLoggingSeverity(_ level: Logger.Level) -> String {
+    switch level {
+    case .trace, .debug: return "DEBUG"
+    case .info: return "INFO"
+    case .notice: return "NOTICE"
+    case .warning: return "WARNING"
+    case .error: return "ERROR"
+    case .critical: return "CRITICAL"
     }
+  }
 
-    private func jsonString(_ value: String) -> String {
-        guard let data = try? JSONEncoder().encode(value), let encoded = String(data: data, encoding: .utf8) else {
-            return "\"\""
-        }
-        return encoded
+  private func jsonMetadataValue(_ value: Logger.Metadata.Value) -> String {
+    switch value {
+    case .string(let value): return jsonString(value)
+    case .stringConvertible(let value): return jsonString(value.description)
+    case .array(let values): return "[" + values.map(jsonMetadataValue).joined(separator: ",") + "]"
+    case .dictionary(let dictionary):
+      return "{"
+        + dictionary.sorted(by: { $0.key < $1.key }).map {
+          "\(jsonString($0.key)):\(jsonMetadataValue($0.value))"
+        }.joined(separator: ",") + "}"
     }
+  }
+
+  private func jsonString(_ value: String) -> String {
+    guard let data = try? JSONEncoder().encode(value),
+      let encoded = String(data: data, encoding: .utf8)
+    else {
+      return "\"\""
+    }
+    return encoded
+  }
 }
