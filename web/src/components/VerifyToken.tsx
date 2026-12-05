@@ -1,14 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { api, isApiError } from "../lib/api";
+import { client, isApiError, unwrap } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
 import { ErrorMessage, Loading, StatusMessage } from "./Feedback";
-
-type VerifyResponse = {
-  status?: string;
-  kind?: "normal" | "recovery";
-  email?: string;
-};
 
 export function VerifyToken({
   flow,
@@ -45,12 +39,11 @@ export function VerifyToken({
 
     const verify = async () => {
       try {
-        const response = await api<VerifyResponse>(
-          `/email-verifications/${encodeURIComponent(flow)}/verify`,
-          {
-            method: "POST",
+        const response = await unwrap(
+          client.POST("/email-verifications/{id}/verify", {
+            params: { path: { id: flow } },
             body: { token },
-          },
+          }),
         );
         await queryClient.invalidateQueries({ queryKey: ["me"] });
         setState("success");

@@ -27,20 +27,23 @@ export function apiError(
 export function installMockApi(handlers: MockHandlers): () => void {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(
-      typeof input === "string" || input instanceof URL ? input : input.url,
-      window.location.origin,
+    const request = new Request(
+      typeof input === "string" || input instanceof URL
+        ? new URL(input, window.location.origin)
+        : input,
+      init,
     );
+    const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/v1")) return originalFetch(input, init);
-    const method = (init?.method ?? "GET").toUpperCase();
+    const method = request.method.toUpperCase();
     const key = `${method} ${url.pathname.slice("/api/v1".length)}`;
     const handler = handlers[key];
     if (handler === undefined) {
       console.warn(`[mock-api] 未定義のリクエスト: ${key}`);
       return json(apiError(404, "not_found", `モック未定義: ${key}`));
     }
-    const body =
-      typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    const text = await request.text();
+    const body = text ? JSON.parse(text) : undefined;
     const response =
       typeof handler === "function" ? handler({ body }) : handler;
     if (response === pending) return new Promise<Response>(() => undefined);

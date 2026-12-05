@@ -4,22 +4,12 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
-  api,
-  type EmailVerification,
+  client,
   isApiError,
+  unwrap,
   type VerificationPurpose,
 } from "../lib/api";
 import { ErrorMessage, StatusMessage } from "./Feedback";
-
-type StartResponse = {
-  id: string;
-  status: "pending";
-  expiresAt?: string;
-};
-
-type VerifyResponse = {
-  status?: string;
-};
 
 export function EmailVerificationFlow({
   purpose,
@@ -37,27 +27,24 @@ export function EmailVerificationFlow({
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [flowId, setFlowId] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const notifiedRef = useRef(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
 
   const startMutation = useMutation({
     mutationFn: async (value: string) => {
-      const response = await api<StartResponse>("/email-verifications", {
-        method: "POST",
-        body: { email: value, purpose },
-      });
-      return response;
+      return unwrap(
+        client.POST("/email-verifications", {
+          body: { email: value, purpose },
+        }),
+      );
     },
     onSuccess: (response) => {
       setError("");
       setCode("");
       notifiedRef.current = false;
       setFlowId(response.id);
-      setExpiresAt(response.expiresAt ?? null);
       setStatus(
         "メールを送信しました。メールに記載された 6 桁コードを入力してください。",
       );
@@ -74,12 +61,11 @@ export function EmailVerificationFlow({
 
   const verifyMutation = useMutation({
     mutationFn: async ({ id, value }: { id: string; value: string }) =>
-      api<VerifyResponse>(
-        `/email-verifications/${encodeURIComponent(id)}/verify`,
-        {
-          method: "POST",
+      unwrap(
+        client.POST("/email-verifications/{id}/verify", {
+          params: { path: { id } },
           body: { code: value },
-        },
+        }),
       ),
     onSuccess: () => {
       if (flowId && !notifiedRef.current) {
@@ -110,8 +96,10 @@ export function EmailVerificationFlow({
     let cancelled = false;
     const poll = async () => {
       try {
-        const flow = await api<EmailVerification>(
-          `/email-verifications/${encodeURIComponent(flowId)}`,
+        const flow = await unwrap(
+          client.GET("/email-verifications/{id}", {
+            params: { path: { id: flowId } },
+          }),
         );
         if (cancelled || notifiedRef.current) return;
         if (
@@ -139,20 +127,6 @@ export function EmailVerificationFlow({
       window.clearInterval(timer);
     };
   }, [flowId, onVerified]);
-
-  useEffect(() => {
-    if (!expiresAt) return;
-    const update = () => {
-      const seconds = Math.max(
-        0,
-        Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000),
-      );
-      setRemainingSeconds(seconds);
-    };
-    update();
-    const timer = window.setInterval(update, 1_000);
-    return () => window.clearInterval(timer);
-  }, [expiresAt]);
 
   const start = (event: React.FormEvent) => {
     event.preventDefault();
@@ -198,11 +172,6 @@ export function EmailVerificationFlow({
         {email} に送信されたメールに記載された 6
         桁コードを入力してください。マジックリンクを同じ端末のこのブラウザで開いた場合は、自動的に次へ進みます。
       </p>
-      {remainingSeconds !== null ? (
-        <p aria-live="polite">
-          コードの有効期限: 残り約 {Math.ceil(remainingSeconds / 60)} 分
-        </p>
-      ) : null}
       <Label htmlFor={`${purpose}-code`}>6 桁コード</Label>
       <Input
         ref={codeInputRef}

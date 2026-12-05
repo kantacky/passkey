@@ -1,3 +1,6 @@
+import createClient from "openapi-fetch";
+import type { components, paths } from "./api.gen";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -17,58 +20,43 @@ export class ApiError extends Error {
   }
 }
 
-type ApiOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
-  body?: unknown;
-  signal?: AbortSignal;
+/**
+ * openapi/openapi.yaml から生成した型付きクライアント。
+ * fetch は呼び出し時に解決し、テストや Storybook で差し替えた globalThis.fetch を使えるようにする。
+ */
+export const client = createClient<paths>({
+  baseUrl: "/api/v1",
+  credentials: "same-origin",
+  fetch: (request) => globalThis.fetch(request),
+});
+
+type FetchResult<T> = {
+  data?: T;
+  error?: unknown;
+  response: Response;
 };
 
-export async function api<T>(
-  path: string,
-  options: ApiOptions = {},
-): Promise<T> {
-  const headers = new Headers();
-  if (options.body !== undefined)
-    headers.set("Content-Type", "application/json");
-
-  const response = await fetch(`/api/v1${path}`, {
-    method: options.method ?? "GET",
-    credentials: "same-origin",
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: options.signal,
-  });
-
-  const retryAfterHeader = response.headers.get("Retry-After");
-  const retryAfter =
-    retryAfterHeader === null ? null : Number(retryAfterHeader);
-  const text = await response.text();
-  const json = text ? safeJson(text) : null;
-
+/** 成功時は本文を返し、失敗時は ApiError を投げる */
+export async function unwrap<T>(promise: Promise<FetchResult<T>>): Promise<T> {
+  const { data, error, response } = await promise;
   if (!response.ok) {
-    const error =
-      json && typeof json === "object"
-        ? (json as { error?: { code?: unknown; message?: unknown } }).error
+    const retryAfterHeader = response.headers.get("Retry-After");
+    const retryAfter =
+      retryAfterHeader === null ? null : Number(retryAfterHeader);
+    const detail =
+      error && typeof error === "object"
+        ? (error as { error?: { code?: unknown; message?: unknown } }).error
         : undefined;
     throw new ApiError(
       response.status,
-      typeof error?.code === "string" ? error.code : "request_failed",
-      typeof error?.message === "string"
-        ? error.message
+      typeof detail?.code === "string" ? detail.code : "request_failed",
+      typeof detail?.message === "string"
+        ? detail.message
         : "通信に失敗しました。時間をおいてもう一度お試しください。",
       Number.isFinite(retryAfter) ? retryAfter : null,
     );
   }
-
-  return json as T;
-}
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+  return data as T;
 }
 
 export function isApiError(error: unknown, code?: string): error is ApiError {
@@ -77,29 +65,12 @@ export function isApiError(error: unknown, code?: string): error is ApiError {
   );
 }
 
-export type SessionKind = "normal" | "recovery";
+type Schemas = components["schemas"];
 
-export type Me = {
-  id: string;
-  email: string;
-  userHandle: string;
-  kind: SessionKind;
-  recoveredAt: string | null;
-};
-
-export type Passkey = {
-  id: string;
-  name: string;
-  customName?: string | null;
-  providerName?: string | null;
-  iconLight?: string | null;
-  iconDark?: string | null;
-  createdAt: string;
-  lastUsedAt?: string | null;
-  backupEligible: boolean;
-  backupState: boolean;
-  alg?: number | null;
-};
+export type Me = Schemas["MeResponse"];
+export type Passkey = Schemas["Passkey"];
+export type SessionInfo = Schemas["SessionInfo"];
+export type VerificationPurpose = Schemas["VerificationPurpose"];
 
 export function algorithmName(alg: number | null | undefined): string | null {
   switch (alg) {
@@ -116,37 +87,3 @@ export function algorithmName(alg: number | null | undefined): string | null {
       return `COSE ${alg}`;
   }
 }
-
-export type PasskeysResponse = {
-  passkeys: Passkey[];
-};
-
-export type SessionInfo = {
-  id: string;
-  deviceLabel: string;
-  createdAt: string;
-  lastSeenAt: string;
-  isCurrent: boolean;
-};
-
-export type SessionsResponse = {
-  sessions: SessionInfo[];
-};
-
-export type VerificationPurpose = "signup" | "recovery" | "email_change";
-export type VerificationStatus =
-  | "pending"
-  | "verified"
-  | "consumed"
-  | "expired";
-
-export type EmailVerification = {
-  id: string;
-  status: VerificationStatus;
-  purpose?: VerificationPurpose;
-  expiresAt?: string;
-  verifiedExpiresAt?: string;
-};
-
-export type AuthenticationOptionsResponse = Record<string, unknown>;
-export type RegistrationOptionsResponse = Record<string, unknown>;

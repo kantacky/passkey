@@ -7,3 +7,4 @@ dist/
 
 .wrangler/
 storybook-static/
+src/lib/api.gen.ts

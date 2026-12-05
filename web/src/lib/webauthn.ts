@@ -1,4 +1,9 @@
+import type { components } from "./api.gen";
+
 export type JsonCredential = Record<string, unknown>;
+type RegistrationCredential = components["schemas"]["RegistrationCredential"];
+type AuthenticationCredential =
+  components["schemas"]["AuthenticationCredential"];
 
 type PublicKeyCredentialWithJson = PublicKeyCredential & {
   toJSON?: () => JsonCredential;
@@ -38,7 +43,7 @@ export async function isPlatformAuthenticatorAvailable(): Promise<
 
 export async function createPasskey(
   optionsJson: RegistrationOptionsLike,
-): Promise<JsonCredential> {
+): Promise<RegistrationCredential> {
   if (!isWebAuthnSupported()) throw new Error("unsupported");
   const publicKey = parseCreationOptions(optionsJson);
   const credential = (await navigator.credentials.create({
@@ -50,7 +55,7 @@ export async function createPasskey(
 
 export async function getPasskey(
   optionsJson: AuthenticationOptionsLike,
-): Promise<JsonCredential> {
+): Promise<AuthenticationCredential> {
   if (!isWebAuthnSupported()) throw new Error("unsupported");
   const publicKey = parseRequestOptions(optionsJson);
   const credential = (await navigator.credentials.get({
@@ -128,15 +133,16 @@ function convertCredentialDescriptors(
 
 function creationCredentialToJSON(
   credential: PublicKeyCredentialWithJson,
-): JsonCredential {
-  if (credential.toJSON) return credential.toJSON();
+): RegistrationCredential {
+  if (credential.toJSON)
+    return credential.toJSON() as unknown as RegistrationCredential;
   const response = credential.response as AuthenticatorAttestationResponse;
   return {
     id: credential.id,
     rawId: encodeBase64url(credential.rawId),
     type: credential.type,
     authenticatorAttachment: credential.authenticatorAttachment,
-    clientExtensionResults: credential.getClientExtensionResults(),
+    clientExtensionResults: { ...credential.getClientExtensionResults() },
     response: {
       clientDataJSON: encodeBase64url(response.clientDataJSON),
       attestationObject: encodeBase64url(response.attestationObject),
@@ -150,15 +156,16 @@ function creationCredentialToJSON(
 
 function requestCredentialToJSON(
   credential: PublicKeyCredentialWithJson,
-): JsonCredential {
-  if (credential.toJSON) return credential.toJSON();
+): AuthenticationCredential {
+  if (credential.toJSON)
+    return credential.toJSON() as unknown as AuthenticationCredential;
   const response = credential.response as AuthenticatorAssertionResponse;
   return {
     id: credential.id,
     rawId: encodeBase64url(credential.rawId),
     type: credential.type,
     authenticatorAttachment: credential.authenticatorAttachment,
-    clientExtensionResults: credential.getClientExtensionResults(),
+    clientExtensionResults: { ...credential.getClientExtensionResults() },
     response: {
       clientDataJSON: encodeBase64url(response.clientDataJSON),
       authenticatorData: encodeBase64url(response.authenticatorData),

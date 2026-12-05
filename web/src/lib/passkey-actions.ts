@@ -1,28 +1,20 @@
-import {
-  type AuthenticationOptionsResponse,
-  api,
-  type RegistrationOptionsResponse,
-} from "./api";
+import { client, unwrap } from "./api";
 import { signalUnknownCredential } from "./signal";
 import { createPasskey, getPasskey, type JsonCredential } from "./webauthn";
 
 export async function registerPasskey(): Promise<unknown> {
-  const options = await api<RegistrationOptionsResponse>(
-    "/registrations/options",
-    { method: "POST", body: {} },
-  );
+  const options = await unwrap(client.POST("/registrations/options"));
   const credential = await createPasskey(options);
-  return api("/registrations", { method: "POST", body: credential });
+  return unwrap(client.POST("/registrations", { body: credential }));
 }
 
 export async function authenticateWithPasskey(): Promise<unknown> {
-  const options = await api<AuthenticationOptionsResponse>(
-    "/authentications/options",
-    { method: "POST", body: {} },
+  const options = await unwrap(
+    client.POST("/authentications/options", { body: {} }),
   );
   const assertion = await getPasskey(options);
   try {
-    return await api("/authentications", { method: "POST", body: assertion });
+    return await unwrap(client.POST("/authentications", { body: assertion }));
   } catch (error) {
     if (
       error instanceof Error &&
@@ -43,12 +35,11 @@ export async function authenticateWithPasskey(): Promise<unknown> {
 }
 
 export async function reauthenticate(): Promise<void> {
-  const options = await api<AuthenticationOptionsResponse>(
-    "/authentications/options",
-    { method: "POST", body: { reauth: true } },
+  const options = await unwrap(
+    client.POST("/authentications/options", { body: { reauth: true } }),
   );
   const assertion = await getPasskey(options);
-  await api("/authentications", { method: "POST", body: assertion });
+  await unwrap(client.POST("/authentications", { body: assertion }));
 }
 
 export type { JsonCredential };

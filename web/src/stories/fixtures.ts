@@ -9,7 +9,6 @@ export const me: Me = {
   email: "user@example.com",
   userHandle: "dXNlci0x",
   kind: "normal",
-  recoveredAt: null,
 };
 
 export const recoveryMe: Me = { ...me, kind: "recovery" };
@@ -23,6 +22,7 @@ export const syncedPasskey: Passkey = {
   backupEligible: true,
   backupState: true,
   alg: -7,
+  transports: ["internal", "hybrid"],
 };
 
 export const syncablePasskey: Passkey = {
@@ -31,10 +31,10 @@ export const syncablePasskey: Passkey = {
   customName: "仕事用 Mac",
   providerName: "Google パスワード マネージャー",
   createdAt: "2026-06-12T12:30:00Z",
-  lastUsedAt: null,
   backupEligible: true,
   backupState: false,
   alg: -7,
+  transports: ["internal", "hybrid"],
 };
 
 export const securityKeyPasskey: Passkey = {
@@ -45,6 +45,7 @@ export const securityKeyPasskey: Passkey = {
   backupEligible: false,
   backupState: false,
   alg: -7,
+  transports: ["internal", "hybrid"],
 };
 
 export const currentSession: SessionInfo = {
@@ -84,7 +85,6 @@ export const emailVerificationStarted: MockHandlers = {
     body: {
       id: "flow-1",
       status: "pending",
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     },
   },
   "GET /email-verifications/flow-1": {

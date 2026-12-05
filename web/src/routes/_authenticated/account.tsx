@@ -15,7 +15,7 @@ import {
   ReauthenticationPrompt,
   useReauthenticatedAction,
 } from "../../components/Reauthentication";
-import { api, isApiError } from "../../lib/api";
+import { client, isApiError, unwrap } from "../../lib/api";
 import { reauthenticate } from "../../lib/passkey-actions";
 import { queryClient } from "../../lib/queryClient";
 import {
@@ -140,7 +140,7 @@ function DeleteAccountSection({
   const [formError, setFormError] = useState("");
   const action = useReauthenticatedAction<string, void>(
     async (value) => {
-      await api<void>("/me", { method: "DELETE", body: { email: value } });
+      await unwrap(client.DELETE("/me", { body: { email: value } }));
     },
     async () => {
       await signalAllAcceptedCredentials(userHandle, []);

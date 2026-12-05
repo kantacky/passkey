@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { ApiError, api } from "../lib/api";
+import { ApiError, client, unwrap } from "../lib/api";
 import { fetchPasskeys } from "../queries/passkeys";
 import { fetchSessions } from "../queries/sessions";
 
@@ -11,32 +11,28 @@ afterEach(() => {
 
 describe("api", () => {
   test("JSON を same-origin credentials で送る", async () => {
-    let requestUrl = "";
-    let requestInit: RequestInit | undefined;
-    globalThis.fetch = (async (
-      input: string | URL | Request,
-      init?: RequestInit,
-    ) => {
-      requestUrl = String(input);
-      requestInit = init;
-      return new Response(JSON.stringify({ ok: true }), {
+    let request: Request | undefined;
+    globalThis.fetch = (async (input: Request) => {
+      request = input;
+      return new Response(JSON.stringify({ passkeys: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
     }) as unknown as typeof fetch;
 
-    const result = await api<{ ok: boolean }>("/example", {
-      method: "POST",
-      body: { value: 1 },
-    });
-
-    expect(result).toEqual({ ok: true });
-    expect(requestUrl).toBe("/api/v1/example");
-    expect(requestInit?.credentials).toBe("same-origin");
-    expect((requestInit?.headers as Headers).get("Content-Type")).toBe(
-      "application/json",
+    const result = await unwrap(
+      client.PATCH("/passkeys/{id}", {
+        params: { path: { id: "AQID" } },
+        body: { name: "仕事用" },
+      }),
     );
-    expect(requestInit?.body).toBe('{"value":1}');
+
+    expect(result).toEqual({ passkeys: [] } as never);
+    expect(new URL(request?.url ?? "").pathname).toBe("/api/v1/passkeys/AQID");
+    expect(request?.method).toBe("PATCH");
+    expect(request?.credentials).toBe("same-origin");
+    expect(request?.headers.get("Content-Type")).toBe("application/json");
+    expect(await request?.text()).toBe('{"name":"仕事用"}');
   });
 
   test("API エラーの code と Retry-After を保持する", async () => {
@@ -51,7 +47,9 @@ describe("api", () => {
         },
       )) as unknown as typeof fetch;
 
-    const failure = await api("/example").catch((error: unknown) => error);
+    const failure = await unwrap(client.GET("/me")).catch(
+      (error: unknown) => error,
+    );
 
     expect(failure).toBeInstanceOf(ApiError);
     expect((failure as ApiError).code).toBe("rate_limited");

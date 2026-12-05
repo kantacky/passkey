@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api, type SessionInfo, type SessionsResponse } from "../lib/api";
+import { client, type SessionInfo, unwrap } from "../lib/api";
 
 export const sessionsQueryOptions = queryOptions({
   queryKey: ["sessions"],
@@ -9,14 +9,14 @@ export const sessionsQueryOptions = queryOptions({
 export async function fetchSessions(
   signal?: AbortSignal,
 ): Promise<SessionInfo[]> {
-  const response = await api<SessionsResponse>("/sessions", { signal });
+  const response = await unwrap(client.GET("/sessions", { signal }));
   return response.sessions;
 }
 
-export function revokeSession(id: string): Promise<void> {
-  return api<void>(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function revokeSession(id: string): Promise<void> {
+  await unwrap(client.DELETE("/sessions/{id}", { params: { path: { id } } }));
 }
 
-export function revokeOtherSessions(): Promise<void> {
-  return api<void>("/sessions/revoke-others", { method: "POST" });
+export async function revokeOtherSessions(): Promise<void> {
+  await unwrap(client.POST("/sessions/revoke-others"));
 }
