@@ -28,6 +28,9 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-log.git", exact: "1.17.2"),
     .package(url: "https://github.com/apple/swift-nio.git", exact: "2.100.0"),
     .package(url: "https://github.com/apple/swift-http-types.git", exact: "1.8.0"),
+    .package(url: "https://github.com/apple/swift-openapi-generator.git", exact: "1.14.4"),
+    .package(url: "https://github.com/apple/swift-openapi-runtime.git", exact: "1.13.4"),
+    .package(url: "https://github.com/swift-server/swift-openapi-hummingbird.git", exact: "2.0.1"),
   ],
   targets: [
     .executableTarget(
@@ -48,9 +51,12 @@ let package = Package(
         .product(name: "Logging", package: "swift-log"),
         .product(name: "NIOCore", package: "swift-nio"),
         .product(name: "NIOHTTP1", package: "swift-nio"),
+        .product(name: "OpenAPIHummingbird", package: "swift-openapi-hummingbird"),
+        .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
         .product(name: "WebAuthn", package: "swift-webauthn"),
       ],
-      swiftSettings: upcomingFeatures
+      swiftSettings: upcomingFeatures,
+      plugins: [.plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator")]
     ),
     .target(
       name: "Core",

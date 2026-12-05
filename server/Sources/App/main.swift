@@ -26,7 +26,7 @@ struct PasskeyServerMain {
       mailQueue: MailQueue(sender: sender, logger: logger),
       logger: logger
     )
-    let router = APIBuilder(core: core).router()
+    let router = try APIBuilder(core: core).router()
     // Reachable only from the Worker (cron trigger); the public proxy forwards /api/v1/* exclusively.
     router.post("/internal/cleanup") { _, _ -> HTTPResponse.Status in
       let counts = try await core.cleanupExpiredRecords()

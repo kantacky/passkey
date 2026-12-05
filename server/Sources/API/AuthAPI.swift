@@ -4,6 +4,10 @@ public import HTTPTypes
 public import Hummingbird
 import Logging
 import NIOCore
+import OpenAPIHummingbird
+import OpenAPIRuntime
+import Synchronization
+import WebAuthn
 
 extension HTTPField.Name {
   static let xClient = Self("X-Client")!
@@ -22,12 +26,34 @@ struct RequestCredentials {
   var flowSecret: String?
 }
 
+/// 生成コードのハンドラから、生のリクエストヘッダーと Set-Cookie の出力先に触るための文脈。
+/// OpenAPI の Output で Set-Cookie を配列で返すと 1 行に連結されてしまうため、Cookie は
+/// ``HTTPExchangeMiddleware`` が個別のヘッダーとして付ける。
+final class HTTPExchange: Sendable {
+  @TaskLocal static var current: HTTPExchange?
+
+  let method: HTTPRequest.Method
+  let headers: HTTPFields
+  private let cookies = Mutex<[String]>([])
+
+  init(method: HTTPRequest.Method, headers: HTTPFields) {
+    self.method = method
+    self.headers = headers
+  }
+
+  func setCookie(_ value: String) {
+    cookies.withLock { $0.append(value) }
+  }
+
+  var responseCookies: [String] { cookies.withLock { $0 } }
+}
+
 extension AuthError: HTTPResponseError {
   public var status: HTTPResponse.Status { HTTPResponse.Status(code: statusCode) }
 
   public func response(from request: Request, context: some RequestContext) throws -> Response {
     var response = try context.responseEncoder.encode(
-      ErrorResponse(error: .init(code: code, message: message)),
+      Components.Schemas.ErrorResponse(error: .init(code: code, message: message)),
       from: request,
       context: context
     )
@@ -46,294 +72,336 @@ public struct APIBuilder: Sendable {
     self.core = core
   }
 
-  public func router() -> Router<BasicRequestContext> {
+  public func router() throws -> Router<BasicRequestContext> {
     let router = Router(context: BasicRequestContext.self)
     router.add(middleware: APIErrorMiddleware())
-
-    router.post("/api/v1/email-verifications") { request, context in
-      let input = try await request.decode(as: StartEmailVerificationRequest.self, context: context)
-      let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials)
-      let result = try await self.core.startEmailVerification(
-        email: input.email,
-        purpose: input.purpose,
-        client: credentials.client,
-        ip: credentials.ip,
-        userAgent: credentials.userAgent,
-        authenticatedContext: auth
-      )
-      var headers = HTTPFields()
-      if credentials.client == .web {
-        headers.append(.init(name: .setCookie, value: self.flowCookie(result.secret)))
-      }
-      return try self.json(
-        StartEmailVerificationResponse(
-          id: result.id,
-          status: result.status,
-          secret: credentials.client == .ios ? result.secret : nil
-        ),
-        status: .accepted,
-        headers: headers,
-        request: request,
-        context: context
-      )
-    }
-
-    router.get("/api/v1/email-verifications/:id") { request, context in
-      guard let id = context.parameters.get("id", as: UUID.self) else {
-        throw AuthError.invalidRequest()
-      }
-      let credentials = try self.credentials(request)
-      guard let secret = credentials.flowSecret else { throw AuthError.deviceMismatch }
-      let status = try await self.core.emailVerificationStatus(id: id, secret: secret)
-      return try self.json(
-        FlowStatusResponse(id: id, status: status), request: request, context: context)
-    }
-
-    router.post("/api/v1/email-verifications/:id/verify") { request, context in
-      guard let id = context.parameters.get("id", as: UUID.self) else {
-        throw AuthError.invalidRequest()
-      }
-      let input = try await request.decode(as: VerifyEmailRequest.self, context: context)
-      let credentials = try self.credentials(request)
-      guard let secret = credentials.flowSecret else { throw AuthError.deviceMismatch }
-      let auth = try await self.optionalAuth(credentials)
-      let result = try await self.core.verifyEmailVerification(
-        id: id,
-        secret: secret,
-        token: input.token,
-        code: input.code,
-        authenticatedContext: auth,
-        ip: credentials.ip,
-        country: credentials.country,
-        userAgent: credentials.userAgent
-      )
-      switch result {
-      case .signupVerified:
-        return try self.json(
-          VerifyEmailResponse(status: "verified", kind: nil, token: nil, email: nil),
-          request: request, context: context)
-      case .recoverySession(let issued):
-        return try self.sessionJSON(
-          VerifyEmailResponse(
-            status: "verified", kind: .recovery,
-            token: credentials.client == .ios ? issued.token : nil, email: nil),
-          issued: issued,
-          credentials: credentials,
-          deleteFlowCookie: true,
-          request: request,
-          context: context
-        )
-      case .emailChanged(let issued, let email):
-        return try self.sessionJSON(
-          VerifyEmailResponse(
-            status: "verified", kind: .normal,
-            token: credentials.client == .ios ? issued.token : nil, email: email),
-          issued: issued,
-          credentials: credentials,
-          deleteFlowCookie: true,
-          request: request,
-          context: context
-        )
-      }
-    }
-
-    router.post("/api/v1/registrations/options") { request, context in
-      let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials, allowRecovery: true)
-      let data = try await self.core.registrationOptions(
-        flowSecret: auth == nil ? credentials.flowSecret : nil, authenticatedContext: auth)
-      return try self.json(
-        RegistrationOptionsResponse(data: data), request: request, context: context)
-    }
-
-    router.post("/api/v1/registrations") { request, context in
-      let wire = try await request.decode(as: RegistrationCredentialRequest.self, context: context)
-      let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials, allowRecovery: true)
-      let result = try await self.core.finishRegistration(
-        input: wire.coreInput(),
-        flowSecret: auth == nil ? credentials.flowSecret : nil,
-        authenticatedContext: auth,
-        userAgent: credentials.userAgent,
-        country: credentials.country,
-        client: credentials.client
-      )
-      let body = RegistrationResponse(
-        user: UserResponse(user: result.user),
-        passkey: self.core.present(result.passkey),
-        token: credentials.client == .ios && !result.session.token.isEmpty
-          ? result.session.token : nil
-      )
-      if result.session.token.isEmpty {
-        return try self.json(body, request: request, context: context)
-      }
-      return try self.sessionJSON(
-        body,
-        issued: result.session,
-        credentials: credentials,
-        deleteFlowCookie: auth == nil && credentials.flowSecret != nil,
-        request: request,
-        context: context
-      )
-    }
-
-    router.post("/api/v1/authentications/options") { request, context in
-      let input = try? await request.decode(as: AuthenticationOptionsRequest.self, context: context)
-      let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials, recoveryAsAnonymous: true)
-      let data = try await self.core.authenticationOptions(
-        reauth: input?.reauth ?? false, authenticatedContext: auth)
-      return try self.json(
-        AuthenticationOptionsResponse(data: data), request: request, context: context)
-    }
-
-    router.post("/api/v1/authentications") { request, context in
-      let wire = try await request.decode(
-        as: AuthenticationCredentialRequest.self, context: context)
-      let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials, recoveryAsAnonymous: true)
-      let result = try await self.core.finishAuthentication(
-        input: wire.coreInput(),
-        authenticatedContext: auth,
-        ip: credentials.ip,
-        userAgent: credentials.userAgent,
-        client: credentials.client
-      )
-      let body = AuthenticationResponse(
-        user: UserResponse(user: result.user),
-        token: credentials.client == .ios ? result.session.token : nil,
-        reauthenticated: result.isReauthentication
-      )
-      return try self.sessionJSON(
-        body, issued: result.session, credentials: credentials, request: request, context: context)
-    }
-
-    router.get("/api/v1/sessions") { request, context in
-      let auth = try await self.requiredAuth(request)
-      let sessions = try await self.core.listSessions(context: auth)
-      return try self.json(SessionsResponse(sessions: sessions), request: request, context: context)
-    }
-
-    router.delete("/api/v1/sessions/current") { request, context in
-      let auth = try await self.requiredAuth(request, allowRecovery: true)
-      try await self.core.signOut(context: auth)
-      var headers = HTTPFields()
-      if try self.credentials(request).sessionUsesCookie {
-        headers.append(.init(name: .setCookie, value: self.deleteSessionCookie()))
-      }
-      return try self.json(
-        EmptyResponse(), status: .noContent, headers: headers, request: request, context: context)
-    }
-
-    router.delete("/api/v1/sessions/:id") { request, context in
-      guard let id = context.parameters.get("id", as: UUID.self) else {
-        throw AuthError.invalidRequest()
-      }
-      let auth = try await self.requiredAuth(request)
-      try await self.core.revokeSession(id: id, context: auth)
-      return try self.json(EmptyResponse(), status: .noContent, request: request, context: context)
-    }
-
-    router.post("/api/v1/sessions/revoke-others") { request, context in
-      let auth = try await self.requiredAuth(request)
-      try await self.core.revokeOtherSessions(context: auth)
-      return try self.json(EmptyResponse(), status: .noContent, request: request, context: context)
-    }
-
-    router.get("/api/v1/me") { request, context in
-      let auth = try await self.requiredAuth(request, allowRecovery: true)
-      let body = MeResponse(
-        id: auth.user.id,
-        email: auth.user.email,
-        userHandle: auth.user.userHandle.pkBase64URLEncodedString(),
-        kind: auth.session.kind,
-        recoveredAt: auth.user.recoveredAt
-      )
-      return try self.json(body, request: request, context: context)
-    }
-
-    router.delete("/api/v1/me") { request, context in
-      let input = try await request.decode(as: DeleteMeRequest.self, context: context)
-      let auth = try await self.requiredAuth(request)
-      let credentials = try self.credentials(request)
-      try await self.core.deleteUser(
-        email: input.email, context: auth, country: credentials.country)
-      var headers = HTTPFields()
-      if try self.credentials(request).sessionUsesCookie {
-        headers.append(.init(name: .setCookie, value: self.deleteSessionCookie()))
-      }
-      return try self.json(
-        EmptyResponse(), status: .noContent, headers: headers, request: request, context: context)
-    }
-
-    router.get("/api/v1/passkeys") { request, context in
-      let auth = try await self.requiredAuth(request)
-      let passkeys = try await self.core.listPasskeys(context: auth)
-      return try self.json(PasskeysResponse(passkeys: passkeys), request: request, context: context)
-    }
-
-    router.patch("/api/v1/passkeys/:id") { request, context in
-      guard let idString = context.parameters.get("id"),
-        let credentialID = Data(pkBase64URL: idString)
-      else {
-        throw AuthError.invalidRequest()
-      }
-      let input = try await request.decode(as: PatchPasskeyRequest.self, context: context)
-      let auth = try await self.requiredAuth(request)
-      let passkey = try await self.core.renamePasskey(
-        credentialID: credentialID, name: input.name, context: auth)
-      return try self.json(passkey, request: request, context: context)
-    }
-
-    router.delete("/api/v1/passkeys/:id") { request, context in
-      guard let idString = context.parameters.get("id"),
-        let credentialID = Data(pkBase64URL: idString)
-      else {
-        throw AuthError.invalidRequest()
-      }
-      let auth = try await self.requiredAuth(request)
-      let credentials = try self.credentials(request)
-      let remaining = try await self.core.deletePasskey(
-        credentialID: credentialID, context: auth, country: credentials.country)
-      return try self.json(
-        DeletePasskeyResponse(
-          allAcceptedCredentialIds: remaining.map { $0.pkBase64URLEncodedString() }),
-        request: request,
-        context: context
-      )
-    }
-
+    router.add(middleware: HTTPExchangeMiddleware())
+    try APIHandler(core: core).registerHandlers(
+      on: router, serverURL: try Servers.Server1.url())
     return router
   }
+}
 
-  private func credentials(_ request: Request) throws -> RequestCredentials {
-    let origin = request.headers[.origin]
+struct APIHandler: APIProtocol {
+  let core: AuthCore
+
+  // MARK: - Email verification
+
+  func startEmailVerification(_ input: Operations.StartEmailVerification.Input) async throws
+    -> Operations.StartEmailVerification.Output
+  {
+    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
+    let credentials = try credentials()
+    let auth = try await optionalAuth(credentials)
+    let result = try await core.startEmailVerification(
+      email: body.email,
+      purpose: VerificationPurpose(body.purpose),
+      client: credentials.client,
+      ip: credentials.ip,
+      userAgent: credentials.userAgent,
+      authenticatedContext: auth
+    )
+    if credentials.client == .web {
+      setCookie(flowCookie(result.secret))
+    }
+    return .accepted(
+      .init(
+        body: .json(
+          .init(
+            id: result.id.uuidString,
+            status: .init(result.status),
+            secret: credentials.client == .ios ? result.secret : nil
+          ))))
+  }
+
+  func getEmailVerification(_ input: Operations.GetEmailVerification.Input) async throws
+    -> Operations.GetEmailVerification.Output
+  {
+    let id = try uuid(input.path.id)
+    let credentials = try credentials()
+    guard let secret = credentials.flowSecret else { throw AuthError.deviceMismatch }
+    let status = try await core.emailVerificationStatus(id: id, secret: secret)
+    return .ok(.init(body: .json(.init(id: id.uuidString, status: .init(status)))))
+  }
+
+  func verifyEmail(_ input: Operations.VerifyEmail.Input) async throws
+    -> Operations.VerifyEmail.Output
+  {
+    let id = try uuid(input.path.id)
+    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
+    let credentials = try credentials()
+    guard let secret = credentials.flowSecret else { throw AuthError.deviceMismatch }
+    let auth = try await optionalAuth(credentials)
+    let result = try await core.verifyEmailVerification(
+      id: id,
+      secret: secret,
+      token: body.token,
+      code: body.code,
+      authenticatedContext: auth,
+      ip: credentials.ip,
+      country: credentials.country,
+      userAgent: credentials.userAgent
+    )
+    let response: Components.Schemas.VerifyEmailResponse
+    switch result {
+    case .signupVerified:
+      response = .init(status: .verified)
+    case .recoverySession(let issued):
+      issueSession(issued, credentials: credentials, deleteFlowCookie: true)
+      response = .init(
+        status: .verified, kind: .recovery,
+        token: credentials.client == .ios ? issued.token : nil)
+    case .emailChanged(let issued, let email):
+      issueSession(issued, credentials: credentials, deleteFlowCookie: true)
+      response = .init(
+        status: .verified, kind: .normal,
+        token: credentials.client == .ios ? issued.token : nil, email: email)
+    }
+    return .ok(.init(body: .json(response)))
+  }
+
+  // MARK: - Registration
+
+  func getRegistrationOptions(_ input: Operations.GetRegistrationOptions.Input) async throws
+    -> Operations.GetRegistrationOptions.Output
+  {
+    let credentials = try credentials()
+    let auth = try await optionalAuth(credentials, allowRecovery: true)
+    let data = try await core.registrationOptions(
+      flowSecret: auth == nil ? credentials.flowSecret : nil, authenticatedContext: auth)
+    let options = data.options
+    return .ok(
+      .init(
+        body: .json(
+          .init(
+            challenge: Data(options.challenge).pkBase64URLEncodedString(),
+            rp: try transcode(options.relyingParty),
+            user: try transcode(options.user),
+            pubKeyCredParams: try transcode(options.publicKeyCredentialParameters),
+            timeout: webAuthnMilliseconds(options.timeout),
+            attestation: options.attestation.rawValue,
+            authenticatorSelection: try options.authenticatorSelection.map(transcode),
+            excludeCredentials: try transcode(data.excludeCredentials)
+          ))))
+  }
+
+  func register(_ input: Operations.Register.Input) async throws -> Operations.Register.Output {
+    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
+    let credentials = try credentials()
+    let auth = try await optionalAuth(credentials, allowRecovery: true)
+    let result = try await core.finishRegistration(
+      input: try body.coreInput(),
+      flowSecret: auth == nil ? credentials.flowSecret : nil,
+      authenticatedContext: auth,
+      userAgent: credentials.userAgent,
+      country: credentials.country,
+      client: credentials.client
+    )
+    let issuesSession = !result.session.token.isEmpty
+    if issuesSession {
+      issueSession(
+        result.session,
+        credentials: credentials,
+        deleteFlowCookie: auth == nil && credentials.flowSecret != nil
+      )
+    }
+    return .ok(
+      .init(
+        body: .json(
+          .init(
+            user: .init(result.user),
+            passkey: .init(core.present(result.passkey)),
+            token: credentials.client == .ios && issuesSession ? result.session.token : nil
+          ))))
+  }
+
+  // MARK: - Authentication
+
+  func getAuthenticationOptions(_ input: Operations.GetAuthenticationOptions.Input) async throws
+    -> Operations.GetAuthenticationOptions.Output
+  {
+    let reauth: Bool
+    switch input.body {
+    case .json(let body): reauth = body.reauth ?? false
+    case nil: reauth = false
+    }
+    let credentials = try credentials()
+    let auth = try await optionalAuth(credentials, recoveryAsAnonymous: true)
+    let data = try await core.authenticationOptions(reauth: reauth, authenticatedContext: auth)
+    let options = data.options
+    return .ok(
+      .init(
+        body: .json(
+          .init(
+            challenge: Data(options.challenge).pkBase64URLEncodedString(),
+            rpId: options.relyingPartyID,
+            allowCredentials: try options.allowCredentials.map(transcode),
+            userVerification: options.userVerification?.rawValue,
+            timeout: webAuthnMilliseconds(options.timeout)
+          ))))
+  }
+
+  func authenticate(_ input: Operations.Authenticate.Input) async throws
+    -> Operations.Authenticate.Output
+  {
+    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
+    let credentials = try credentials()
+    let auth = try await optionalAuth(credentials, recoveryAsAnonymous: true)
+    let result = try await core.finishAuthentication(
+      input: try body.coreInput(),
+      authenticatedContext: auth,
+      ip: credentials.ip,
+      userAgent: credentials.userAgent,
+      client: credentials.client
+    )
+    issueSession(result.session, credentials: credentials)
+    return .ok(
+      .init(
+        body: .json(
+          .init(
+            user: .init(result.user),
+            token: credentials.client == .ios ? result.session.token : nil,
+            reauthenticated: result.isReauthentication
+          ))))
+  }
+
+  // MARK: - Sessions
+
+  func listSessions(_ input: Operations.ListSessions.Input) async throws
+    -> Operations.ListSessions.Output
+  {
+    let auth = try await requiredAuth()
+    let sessions = try await core.listSessions(context: auth)
+    return .ok(
+      .init(body: .json(.init(sessions: sessions.map(Components.Schemas.SessionInfo.init)))))
+  }
+
+  func signOut(_ input: Operations.SignOut.Input) async throws -> Operations.SignOut.Output {
+    let auth = try await requiredAuth(allowRecovery: true)
+    try await core.signOut(context: auth)
+    if try credentials().sessionUsesCookie {
+      setCookie(deleteSessionCookie())
+    }
+    return .noContent(.init())
+  }
+
+  func revokeSession(_ input: Operations.RevokeSession.Input) async throws
+    -> Operations.RevokeSession.Output
+  {
+    let id = try uuid(input.path.id)
+    let auth = try await requiredAuth()
+    try await core.revokeSession(id: id, context: auth)
+    return .noContent(.init())
+  }
+
+  func revokeOtherSessions(_ input: Operations.RevokeOtherSessions.Input) async throws
+    -> Operations.RevokeOtherSessions.Output
+  {
+    let auth = try await requiredAuth()
+    try await core.revokeOtherSessions(context: auth)
+    return .noContent(.init())
+  }
+
+  // MARK: - Me
+
+  func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output {
+    let auth = try await requiredAuth(allowRecovery: true)
+    return .ok(
+      .init(
+        body: .json(
+          .init(
+            id: auth.user.id.uuidString,
+            email: auth.user.email,
+            userHandle: auth.user.userHandle.pkBase64URLEncodedString(),
+            kind: .init(auth.session.kind),
+            recoveredAt: auth.user.recoveredAt
+          ))))
+  }
+
+  func deleteMe(_ input: Operations.DeleteMe.Input) async throws -> Operations.DeleteMe.Output {
+    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
+    let auth = try await requiredAuth()
+    let credentials = try credentials()
+    try await core.deleteUser(email: body.email, context: auth, country: credentials.country)
+    if credentials.sessionUsesCookie {
+      setCookie(deleteSessionCookie())
+    }
+    return .noContent(.init())
+  }
+
+  // MARK: - Passkeys
+
+  func listPasskeys(_ input: Operations.ListPasskeys.Input) async throws
+    -> Operations.ListPasskeys.Output
+  {
+    let auth = try await requiredAuth()
+    let passkeys = try await core.listPasskeys(context: auth)
+    return .ok(.init(body: .json(.init(passkeys: passkeys.map(Components.Schemas.Passkey.init)))))
+  }
+
+  func renamePasskey(_ input: Operations.RenamePasskey.Input) async throws
+    -> Operations.RenamePasskey.Output
+  {
+    let credentialID = try credentialID(input.path.id)
+    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
+    let auth = try await requiredAuth()
+    let passkey = try await core.renamePasskey(
+      credentialID: credentialID, name: body.name, context: auth)
+    return .ok(.init(body: .json(.init(passkey))))
+  }
+
+  func deletePasskey(_ input: Operations.DeletePasskey.Input) async throws
+    -> Operations.DeletePasskey.Output
+  {
+    let credentialID = try credentialID(input.path.id)
+    let auth = try await requiredAuth()
+    let credentials = try credentials()
+    let remaining = try await core.deletePasskey(
+      credentialID: credentialID, context: auth, country: credentials.country)
+    return .ok(
+      .init(
+        body: .json(
+          .init(allAcceptedCredentialIds: remaining.map { $0.pkBase64URLEncodedString() }))))
+  }
+
+  // MARK: - Helpers
+
+  private func exchange() throws -> HTTPExchange {
+    guard let exchange = HTTPExchange.current else {
+      preconditionFailure("HTTPExchangeMiddleware が登録されていない")
+    }
+    return exchange
+  }
+
+  private func credentials() throws -> RequestCredentials {
+    let exchange = try exchange()
+    let headers = exchange.headers
+    let origin = headers[.origin]
     let client: ClientKind =
-      origin != nil ? .web : (request.headers[.xClient] == "ios" ? .ios : .web)
-    let cookieHeader = request.headers[.cookie]
+      origin != nil ? .web : (headers[.xClient] == "ios" ? .ios : .web)
+    let cookieHeader = headers[values: .cookie].joined(separator: "; ")
     let cookieSession = cookieValue("session", from: cookieHeader)
-    let bearer = request.headers[.authorization].flatMap { value -> String? in
+    let flowCookie = cookieValue("flow", from: cookieHeader)
+    let bearer = headers[.authorization].flatMap { value -> String? in
       guard value.hasPrefix("Bearer ") else { return nil }
       return String(value.dropFirst(7))
     }
     if cookieSession != nil && bearer != nil {
       throw AuthError.invalidRequest("Cookie と Bearer を同時に送ることはできません")
     }
-    let mutating = request.method == .post || request.method == .patch || request.method == .delete
-    if client == .web && mutating
-      && (cookieSession != nil || cookieValue("flow", from: cookieHeader) != nil)
-    {
+    let mutating =
+      exchange.method == .post || exchange.method == .patch || exchange.method == .delete
+    if client == .web && mutating && (cookieSession != nil || flowCookie != nil) {
       guard origin == core.configuration.origin else { throw AuthError.originMismatch }
     }
     return RequestCredentials(
       client: client,
-      ip: request.headers[.xClientIP] ?? "unknown",
-      country: request.headers[.xClientCountry],
-      userAgent: request.headers[.userAgent],
+      ip: headers[.xClientIP] ?? "unknown",
+      country: headers[.xClientCountry],
+      userAgent: headers[.userAgent],
       sessionToken: cookieSession ?? bearer,
       sessionUsesCookie: cookieSession != nil,
-      flowSecret: cookieValue("flow", from: cookieHeader) ?? request.headers[.xFlowSecret]
+      flowSecret: flowCookie ?? headers[.xFlowSecret]
     )
   }
 
@@ -357,49 +425,38 @@ public struct APIBuilder: Sendable {
     }
   }
 
-  private func requiredAuth(_ request: Request, allowRecovery: Bool = false) async throws
-    -> AuthenticatedContext
-  {
-    let credentials = try credentials(request)
-    guard let auth = try await optionalAuth(credentials, allowRecovery: allowRecovery) else {
+  private func requiredAuth(allowRecovery: Bool = false) async throws -> AuthenticatedContext {
+    guard let auth = try await optionalAuth(credentials(), allowRecovery: allowRecovery) else {
       throw AuthError.unauthenticated
     }
     return auth
   }
 
-  private func json<Body: Encodable>(
-    _ body: Body,
-    status: HTTPResponse.Status = .ok,
-    headers: HTTPFields = HTTPFields(),
-    request: Request,
-    context: some RequestContext
-  ) throws -> Response {
-    var response = try context.responseEncoder.encode(body, from: request, context: context)
-    response.status = status
-    response.headers.append(contentsOf: headers)
-    return response
-  }
-
-  private func sessionJSON<Body: Encodable>(
-    _ body: Body,
-    issued: IssuedSession,
-    credentials: RequestCredentials,
-    deleteFlowCookie: Bool = false,
-    request: Request,
-    context: some RequestContext
-  ) throws -> Response {
-    var headers = HTTPFields()
-    if credentials.client == .web {
-      headers.append(.init(name: .setCookie, value: sessionCookie(issued.token)))
-      if deleteFlowCookie {
-        headers.append(.init(name: .setCookie, value: deleteFlowCookieValue()))
-      }
+  private func issueSession(
+    _ issued: IssuedSession, credentials: RequestCredentials, deleteFlowCookie: Bool = false
+  ) {
+    guard credentials.client == .web else { return }
+    setCookie(sessionCookie(issued.token))
+    if deleteFlowCookie {
+      setCookie(deleteFlowCookieValue())
     }
-    return try json(body, headers: headers, request: request, context: context)
   }
 
-  private func cookieValue(_ name: String, from header: String?) -> String? {
-    guard let header else { return nil }
+  private func setCookie(_ value: String) {
+    HTTPExchange.current?.setCookie(value)
+  }
+
+  private func uuid(_ string: String) throws -> UUID {
+    guard let id = UUID(uuidString: string) else { throw AuthError.invalidRequest() }
+    return id
+  }
+
+  private func credentialID(_ string: String) throws -> Data {
+    guard let id = Data(pkBase64URL: string) else { throw AuthError.invalidRequest() }
+    return id
+  }
+
+  private func cookieValue(_ name: String, from header: String) -> String? {
     for part in header.split(separator: ";") {
       let pair = part.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1)
       guard pair.count == 2, pair[0] == "__Host-\(name)" else { continue }
@@ -425,6 +482,22 @@ public struct APIBuilder: Sendable {
   }
 }
 
+struct HTTPExchangeMiddleware<Context: RequestContext>: RouterMiddleware {
+  @concurrent func handle(
+    _ request: Request, context: Context,
+    next: @concurrent (Request, Context) async throws -> Response
+  ) async throws -> Response {
+    let exchange = HTTPExchange(method: request.method, headers: request.headers)
+    var response = try await HTTPExchange.$current.withValue(exchange) {
+      try await next(request, context)
+    }
+    for cookie in exchange.responseCookies {
+      response.headers.append(.init(name: .setCookie, value: cookie))
+    }
+    return response
+  }
+}
+
 struct APIErrorMiddleware<Context: RequestContext>: RouterMiddleware {
   @concurrent func handle(
     _ request: Request, context: Context,
@@ -432,9 +505,10 @@ struct APIErrorMiddleware<Context: RequestContext>: RouterMiddleware {
   ) async throws -> Response {
     do {
       return try await next(request, context)
-    } catch let error as AuthError {
-      return try error.response(from: request, context: context)
     } catch {
+      if let authError = Self.authError(from: error) {
+        return try authError.response(from: request, context: context)
+      }
       context.logger.error(
         "unhandled_error",
         metadata: [
@@ -444,12 +518,25 @@ struct APIErrorMiddleware<Context: RequestContext>: RouterMiddleware {
         ]
       )
       var response = try context.responseEncoder.encode(
-        ErrorResponse(error: .init(code: "internal_server_error", message: "サーバーエラーが発生しました")),
+        Components.Schemas.ErrorResponse(
+          error: .init(code: "internal_server_error", message: "サーバーエラーが発生しました")),
         from: request,
         context: context
       )
       response.status = .internalServerError
       return response
     }
+  }
+
+  /// 生成コードはハンドラのエラーとリクエストのデコード失敗を ``ServerError`` で包む。
+  private static func authError(from error: any Error) -> AuthError? {
+    if let authError = error as? AuthError { return authError }
+    guard let serverError = error as? ServerError else { return nil }
+    if let authError = serverError.underlyingError as? AuthError { return authError }
+    // ハンドラに届く前（パスやボディのデコード）で失敗した
+    if serverError.operationOutput == nil {
+      return .invalidRequest()
+    }
+    return nil
   }
 }

@@ -24,14 +24,14 @@ struct APIErrorMappingTests {
 
 @Suite("HTTP credential and CSRF policy", .serialized)
 struct HTTPCredentialPolicyTests {
-  private func application() -> some ApplicationProtocol {
+  private func application() throws -> some ApplicationProtocol {
     let core = AuthCore(
       store: InMemoryAuthStore(),
       configuration: AuthConfiguration(
         rpID: "passkey.example.com", origin: "https://passkey.example.com"),
       mailQueue: MailQueue(sender: NullMailSender(), logger: Logger(label: "test"))
     )
-    return Application(router: APIBuilder(core: core).router())
+    return Application(router: try APIBuilder(core: core).router())
   }
 
   private func headers(_ pairs: [(String, String)]) -> HTTPFields {
@@ -77,6 +77,41 @@ struct HTTPCredentialPolicyTests {
       )
       #expect(response.status == .forbidden)
       #expect(String(buffer: response.body).contains("origin_mismatch"))
+    }
+  }
+
+  @Test("undecodable request body maps to invalid_request")
+  func rejectsMalformedBody() async throws {
+    try await application().test(.router) { client in
+      let response = try await client.execute(
+        uri: "/api/v1/email-verifications",
+        method: .post,
+        headers: headers([("Content-Type", "application/json"), ("X-Client", "ios")]),
+        body: ByteBuffer(string: #"{"email":"user@example.com","purpose":"unknown"}"#)
+      )
+      #expect(response.status == .badRequest)
+      #expect(String(buffer: response.body).contains("invalid_request"))
+    }
+  }
+
+  @Test("web clients receive the flow secret only as a cookie")
+  func setsFlowCookieForWeb() async throws {
+    try await application().test(.router) { client in
+      let response = try await client.execute(
+        uri: "/api/v1/email-verifications",
+        method: .post,
+        headers: headers([
+          ("Content-Type", "application/json"),
+          ("Origin", "https://passkey.example.com"),
+          ("X-Client-IP", "192.0.2.1"),
+        ]),
+        body: ByteBuffer(string: #"{"email":"user@example.com","purpose":"signup"}"#)
+      )
+      #expect(response.status == .accepted)
+      let cookies = response.headers[values: .setCookie]
+      #expect(cookies.count == 1)
+      #expect(cookies.first?.hasPrefix("__Host-flow=") == true)
+      #expect(!String(buffer: response.body).contains("secret"))
     }
   }
 }
