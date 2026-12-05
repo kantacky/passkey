@@ -56,3 +56,16 @@ struct VerificationCodeSection: View {
         }
     }
 }
+
+#Preview {
+    @Previewable @State var code = ""
+    VerificationCodeSection(
+        code: $code,
+        isWorking: false,
+        errorMessage: nil,
+        expiresAt: .now.addingTimeInterval(600),
+        verifyButtonTapped: {},
+        resendButtonTapped: {}
+    )
+    .padding()
+}

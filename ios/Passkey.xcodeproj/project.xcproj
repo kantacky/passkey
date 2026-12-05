@@ -20,18 +20,63 @@
         { "path": "Passkey.entitlements" },
         {
           "kind": "group",
+          "path": ".claude",
+          "children": [
+            {
+              "kind": "group",
+              "path": ".cc-writes",
+              "children": [
+
+              ],
+            },
+          ],
+        },         {
+          "kind": "group",
           "path": "App",
           "children": [
+            { "path": "AppModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "MainTabView.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "PasskeyApp.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "RootView.swift", "target-membership": [ "Passkey/compile-sources" ] },
           ],
-        }, {
+        },         {
           "kind": "group",
           "path": "Domain",
           "children": [
-            { "path": "Models.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "AssertionFinishRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "AssertionResponsePayload.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "AuthenticationOptions.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "AuthenticationOptionsRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "CredentialDescriptor.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "Data+Base64URL.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "DeleteAccountRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "DeletePasskeyResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "EmailVerificationStartRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "EmailVerificationStartResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "EmailVerificationStatusResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "EmptyRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "EmptyResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "PasskeyCredential.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "PasskeysEnvelope.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "PublicKeyCredentialParameters.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "RegistrationFinishRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "RegistrationFinishResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "RegistrationOptions.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "RegistrationResponsePayload.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "RelyingParty.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "RenamePasskeyRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "SessionKind.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "SessionResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "SessionsEnvelope.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "User.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "UserSession.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "VerificationPurpose.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "VerificationStatus.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "VerifyEmailRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "VerifyEmailResponse.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "WebAuthnUser.swift", "target-membership": [ "Passkey/compile-sources" ] },
           ],
-        }, {
+        },         {
           "kind": "group",
           "path": "Features",
           "children": [
@@ -40,38 +85,48 @@
               "path": "Account",
               "children": [
                 { "path": "AccountView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "AccountViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
-            }, {
+            },             {
               "kind": "group",
               "path": "Passkeys",
               "children": [
+                { "path": "PasskeyCard.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "PasskeyIcon.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "PasskeysView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "PasskeysViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
-            }, {
+            },             {
               "kind": "group",
               "path": "Recovery",
               "children": [
+                { "path": "RecoveryCreatePasskeyView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "RecoveryCreatePasskeyViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "RecoveryView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "RecoveryViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
-            }, {
+            },             {
               "kind": "group",
               "path": "Sessions",
               "children": [
                 { "path": "SessionsView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SessionsViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
-            }, {
+            },             {
               "kind": "group",
               "path": "SignIn",
               "children": [
                 { "path": "SignInView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SignInViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
-            }, {
+            },             {
               "kind": "group",
               "path": "SignUp",
               "children": [
                 { "path": "SignUpView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SignUpViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
-            }, {
+            },             {
               "kind": "group",
               "path": "VerifyEmail",
               "children": [
@@ -79,14 +134,30 @@
               ],
             },
           ],
-        }, {
+        },         {
+          "kind": "group",
+          "path": "PreviewSupport",
+          "children": [
+            { "path": "PreviewMocks.swift", "target-membership": [ "Passkey/compile-sources" ] },
+          ],
+        },         {
           "kind": "group",
           "path": "Services",
           "children": [
             { "path": "APIClient.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "APIError.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "AssertionPresentation.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "CredentialSignalError.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "CredentialSignalService.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "KeychainError.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "KeychainSessionStore.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "LiveAPIClient.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "LiveCredentialSignalService.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "LivePasskeyService.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "Notification.Name+Passkey.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "PasskeyConfiguration.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "PasskeyService.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "PasskeyServiceError.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "Reauthentication.swift", "target-membership": [ "Passkey/compile-sources" ] },
             { "path": "SessionStore.swift", "target-membership": [ "Passkey/compile-sources" ] },
           ],
