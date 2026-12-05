@@ -1,6 +1,4 @@
-import Foundation
-
-struct VerifyEmailRequest: nonisolated Encodable, Sendable {
+struct VerifyEmailRequest: Sendable {
     let token: String?
     let code: String?
 

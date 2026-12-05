@@ -1,11 +1,12 @@
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
+import OpenAPIURLSession
+import PasskeyClient
 import UIKit
 
 actor LiveAPIClient: APIClient {
-    private let baseURL: URL
-    private let urlSession: URLSession
-    private let sessionStore: any SessionStore
-    private let userAgent: String
+    private let client: Client
 
     // UIDevice は MainActor 分離のため、User-Agent は生成時に MainActor 上で一度だけ組み立てる。
     @MainActor
@@ -14,228 +15,296 @@ actor LiveAPIClient: APIClient {
         urlSession: URLSession? = nil,
         sessionStore: any SessionStore
     ) {
+        let serverURL: URL
         if let baseURL {
-            self.baseURL = baseURL
+            serverURL = baseURL
         } else if let configured = ProcessInfo.processInfo.environment["PASSKEY_API_BASE_URL"],
             let url = URL(string: configured)
         {
-            self.baseURL = url
+            serverURL = url
         } else {
-            self.baseURL = PasskeyConfiguration.defaultAPIBaseURL
+            serverURL = PasskeyConfiguration.defaultAPIBaseURL
         }
+        let session: URLSession
         if let urlSession {
-            self.urlSession = urlSession
+            session = urlSession
         } else {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
             configuration.urlCache = nil
-            self.urlSession = URLSession(configuration: configuration)
+            session = URLSession(configuration: configuration)
         }
-        self.sessionStore = sessionStore
         let version =
             Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? "1.0"
         let device = UIDevice.current
-        self.userAgent = "Passkey-iOS/\(version) (\(device.model); iOS \(device.systemVersion))"
+        let userAgent = "Passkey-iOS/\(version) (\(device.model); iOS \(device.systemVersion))"
+        client = Client(
+            serverURL: serverURL,
+            configuration: Configuration(dateTranscoder: FlexibleISO8601DateTranscoder()),
+            transport: URLSessionTransport(configuration: .init(session: session)),
+            middlewares: [
+                CredentialMiddleware(sessionStore: sessionStore, userAgent: userAgent)
+            ]
+        )
     }
 
     func startEmailVerification(email: String, purpose: VerificationPurpose) async throws
         -> EmailVerificationStartResponse
     {
-        try await send(
-            method: "POST",
-            path: "/email-verifications",
-            body: EmailVerificationStartRequest(email: email, purpose: purpose)
-        )
+        let output = try await client.startEmailVerification(
+            body: .json(.init(email: email, purpose: .init(purpose))))
+        switch output {
+        case .accepted(let response):
+            let body = try response.body.json
+            guard let id = UUID(uuidString: body.id), let secret = body.secret else {
+                throw APIError.invalidResponse
+            }
+            return EmailVerificationStartResponse(id: id, secret: secret, expiresAt: nil)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func emailVerificationStatus(id: UUID, secret: String) async throws
         -> EmailVerificationStatusResponse
     {
-        try await send(
-            method: "GET",
-            path: "/email-verifications/\(id.uuidString)",
-            flowSecret: secret
-        )
+        let output = try await RequestContext.$current.withValue(.init(flowSecret: secret)) {
+            try await client.getEmailVerification(path: .init(id: id.uuidString))
+        }
+        switch output {
+        case .ok(let response):
+            return EmailVerificationStatusResponse(status: .init(try response.body.json.status))
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func verifyEmail(id: UUID, secret: String, request: VerifyEmailRequest, includeSession: Bool)
         async throws -> VerifyEmailResponse
     {
-        try await self.send(
-            method: "POST",
-            path: "/email-verifications/\(id.uuidString)/verify",
-            body: request,
-            flowSecret: secret,
-            includeSession: includeSession
-        )
+        let context = RequestContext(flowSecret: secret, includeSession: includeSession)
+        let output = try await RequestContext.$current.withValue(context) {
+            try await client.verifyEmail(
+                path: .init(id: id.uuidString),
+                body: .json(.init(token: request.token, code: request.code)))
+        }
+        switch output {
+        case .ok(let response):
+            let body = try response.body.json
+            return VerifyEmailResponse(
+                status: .verified,
+                session: body.token.map(SessionResponse.init(token:)),
+                email: body.email)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func registrationOptions(flowSecret: String?) async throws -> RegistrationOptions {
-        try await send(
-            method: "POST",
-            path: "/registrations/options",
-            body: EmptyRequest(),
-            flowSecret: flowSecret,
-            includeSession: flowSecret == nil
-        )
+        let context = RequestContext(flowSecret: flowSecret, includeSession: flowSecret == nil)
+        let output = try await RequestContext.$current.withValue(context) {
+            try await client.getRegistrationOptions()
+        }
+        switch output {
+        case .ok(let response):
+            return RegistrationOptions(try response.body.json)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func register(_ request: RegistrationFinishRequest, flowSecret: String?) async throws
         -> RegistrationFinishResponse
     {
-        try await self.send(
-            method: "POST",
-            path: "/registrations",
-            body: request,
-            flowSecret: flowSecret,
-            includeSession: flowSecret == nil
-        )
+        let context = RequestContext(flowSecret: flowSecret, includeSession: flowSecret == nil)
+        let output = try await RequestContext.$current.withValue(context) {
+            try await client.register(body: .json(.init(request)))
+        }
+        switch output {
+        case .ok(let response):
+            let body = try response.body.json
+            return RegistrationFinishResponse(
+                token: body.token, passkey: PasskeyCredential(body.passkey))
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func authenticationOptions(reauth: Bool) async throws -> AuthenticationOptions {
-        try await send(
-            method: "POST",
-            path: "/authentications/options",
-            body: AuthenticationOptionsRequest(reauth: reauth)
-        )
+        let output = try await client.getAuthenticationOptions(
+            body: .json(.init(reauth: reauth)))
+        switch output {
+        case .ok(let response):
+            return AuthenticationOptions(try response.body.json)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func authenticate(_ request: AssertionFinishRequest) async throws -> SessionResponse {
-        try await self.send(method: "POST", path: "/authentications", body: request)
+        let output = try await client.authenticate(body: .json(.init(request)))
+        switch output {
+        case .ok(let response):
+            guard let token = try response.body.json.token else {
+                throw APIError.missingSessionToken
+            }
+            return SessionResponse(token: token)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func me() async throws -> User {
-        try await send(method: "GET", path: "/me")
+        switch try await client.getMe() {
+        case .ok(let response):
+            return try User(try response.body.json)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func passkeys() async throws -> [PasskeyCredential] {
-        let envelope: PasskeysEnvelope = try await send(method: "GET", path: "/passkeys")
-        return envelope.passkeys
+        switch try await client.listPasskeys() {
+        case .ok(let response):
+            return try response.body.json.passkeys.map(PasskeyCredential.init)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func renamePasskey(id: String, name: String?) async throws -> PasskeyCredential {
-        try await send(
-            method: "PATCH",
-            path: "/passkeys/\(id)",
-            body: RenamePasskeyRequest(name: name)
-        )
+        let output = try await client.renamePasskey(
+            path: .init(id: id), body: .json(.init(name: name)))
+        switch output {
+        case .ok(let response):
+            return PasskeyCredential(try response.body.json)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func deletePasskey(id: String) async throws -> DeletePasskeyResponse {
-        try await send(method: "DELETE", path: "/passkeys/\(id)")
+        switch try await client.deletePasskey(path: .init(id: id)) {
+        case .ok(let response):
+            return DeletePasskeyResponse(
+                allAcceptedCredentialIds: try response.body.json.allAcceptedCredentialIds)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func sessions() async throws -> [UserSession] {
-        let envelope: SessionsEnvelope = try await send(method: "GET", path: "/sessions")
-        return envelope.sessions
+        switch try await client.listSessions() {
+        case .ok(let response):
+            return try response.body.json.sessions.map(UserSession.init)
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func signOut() async throws {
-        let _: EmptyResponse = try await send(method: "DELETE", path: "/sessions/current")
+        switch try await client.signOut() {
+        case .noContent:
+            return
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func revokeSession(id: UUID) async throws {
-        let _: EmptyResponse = try await send(method: "DELETE", path: "/sessions/\(id.uuidString)")
+        switch try await client.revokeSession(path: .init(id: id.uuidString)) {
+        case .noContent:
+            return
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func revokeOtherSessions() async throws {
-        let _: EmptyResponse = try await send(
-            method: "POST", path: "/sessions/revoke-others", body: EmptyRequest())
+        switch try await client.revokeOtherSessions() {
+        case .noContent:
+            return
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
     func deleteAccount(email: String) async throws {
-        let _: EmptyResponse = try await send(
-            method: "DELETE", path: "/me", body: DeleteAccountRequest(email: email))
+        switch try await client.deleteMe(body: .json(.init(email: email))) {
+        case .noContent:
+            return
+        case .default(let statusCode, let error):
+            throw failure(statusCode, error)
+        }
     }
 
-    private func send<Response: Decodable>(
-        method: String,
-        path: String,
-        flowSecret: String? = nil
-    ) async throws -> Response {
-        try await send(
-            method: method, path: path, body: Optional<EmptyRequest>.none, flowSecret: flowSecret)
+    private func failure(_ statusCode: Int, _ response: Components.Responses._Error) -> APIError {
+        let detail = try? response.body.json.error
+        let error = APIError.httpStatus(
+            statusCode, code: detail?.code, message: detail?.message,
+            retryAfter: response.headers.retryAfter)
+        if error.isUnauthenticated {
+            NotificationCenter.default.post(name: .passkeySessionExpired, object: nil)
+        }
+        return error
+    }
+}
+
+/// リクエストごとに変わる認証情報。ミドルウェアへ TaskLocal で渡す。
+nonisolated struct RequestContext: Sendable {
+    @TaskLocal static var current = RequestContext()
+
+    var flowSecret: String?
+    var includeSession = true
+}
+
+/// iOS クライアントの識別ヘッダーと、セッション・フローの認証情報を付ける。
+nonisolated struct CredentialMiddleware: ClientMiddleware {
+    let sessionStore: any SessionStore
+    let userAgent: String
+
+    @concurrent func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next:
+            @concurrent @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (
+                HTTPResponse, HTTPBody?
+            )
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var request = request
+        let context = RequestContext.current
+        request.headerFields[.init("X-Client")!] = "ios"
+        request.headerFields[.userAgent] = userAgent
+        if context.includeSession, let token = sessionStore.sessionToken() {
+            request.headerFields[.authorization] = "Bearer \(token)"
+        }
+        if let flowSecret = context.flowSecret {
+            request.headerFields[.init("X-Flow-Secret")!] = flowSecret
+        }
+        return try await next(request, body, baseURL)
+    }
+}
+
+/// 小数秒の有無どちらの ISO 8601 も受け付ける。
+nonisolated struct FlexibleISO8601DateTranscoder: DateTranscoder {
+    func encode(_ date: Date) throws -> String {
+        date.formatted(.iso8601)
     }
 
-    private func send<Body: Encodable, Response: Decodable>(
-        method: String,
-        path: String,
-        body: Body? = nil,
-        flowSecret: String? = nil,
-        includeSession: Bool = true
-    ) async throws -> Response {
-        let url = URL(
-            string: baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                + path)!
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = method
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        urlRequest.setValue("ios", forHTTPHeaderField: "X-Client")
-        urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        urlRequest.httpShouldHandleCookies = false
-        if includeSession, let token = sessionStore.sessionToken() {
-            urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    func decode(_ string: String) throws -> Date {
+        if let date = try? Date(
+            string, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true))
+        {
+            return date
         }
-        if let flowSecret {
-            urlRequest.setValue(flowSecret, forHTTPHeaderField: "X-Flow-Secret")
+        if let date = try? Date(string, strategy: .iso8601) {
+            return date
         }
-        if let body {
-            urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            urlRequest.httpBody = try JSONEncoder().encode(body)
-        }
-
-        let (data, response) = try await urlSession.data(for: urlRequest)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw APIError.invalidResponse
-        }
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            let error = apiError(
-                statusCode: httpResponse.statusCode, data: data, response: httpResponse)
-            if error.isUnauthenticated {
-                NotificationCenter.default.post(name: .passkeySessionExpired, object: nil)
-            }
-            throw error
-        }
-        if Response.self == EmptyResponse.self, data.isEmpty {
-            return EmptyResponse() as! Response
-        }
-        return try makeDecoder().decode(Response.self, from: data)
-    }
-
-    private func apiError(statusCode: Int, data: Data, response: HTTPURLResponse) -> APIError {
-        struct ErrorEnvelope: Decodable {
-            struct Detail: Decodable {
-                let code: String?
-                let message: String?
-            }
-            let error: Detail
-        }
-        let detail = try? makeDecoder().decode(ErrorEnvelope.self, from: data).error
-        let retryAfter = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
-        return .httpStatus(
-            statusCode, code: detail?.code, message: detail?.message, retryAfter: retryAfter)
-    }
-
-    private func makeDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom { decoder in
-            let container = try decoder.singleValueContainer()
-            let string = try container.decode(String.self)
-            let fractional = ISO8601DateFormatter()
-            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            if let date = fractional.date(from: string) {
-                return date
-            }
-            let plain = ISO8601DateFormatter()
-            plain.formatOptions = [.withInternetDateTime]
-            if let date = plain.date(from: string) {
-                return date
-            }
-            throw DecodingError.dataCorruptedError(
-                in: container, debugDescription: "Invalid ISO 8601 date: \(string)")
-        }
-        return decoder
+        throw DecodingError.dataCorrupted(
+            .init(codingPath: [], debugDescription: "Invalid ISO 8601 date: \(string)"))
     }
 }

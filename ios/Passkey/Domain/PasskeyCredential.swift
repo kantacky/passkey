@@ -1,9 +1,8 @@
 import Foundation
 
-struct PasskeyCredential: nonisolated Decodable, Identifiable, Sendable {
+struct PasskeyCredential: Identifiable, Sendable {
     let id: String
     let name: String?
-    let aaguid: UUID?
     let providerName: String?
     let customName: String?
     let iconLight: String?

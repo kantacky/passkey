@@ -139,8 +139,12 @@ struct APIClientTests {
         MockURLProtocol.handler = { request in
             #expect(request.value(forHTTPHeaderField: "X-Flow-Secret") == "secret")
             let response = HTTPURLResponse(
-                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, Data(#"{"status":"pending"}"#.utf8))
+                url: request.url!, statusCode: 200, httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"])!
+            return (
+                response,
+                Data(#"{"id":"5F2E0451-0000-0000-0000-000000000000","status":"pending"}"#.utf8)
+            )
         }
         defer { MockURLProtocol.handler = nil }
 

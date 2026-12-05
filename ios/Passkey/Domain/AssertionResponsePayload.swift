@@ -1,6 +1,4 @@
-import Foundation
-
-struct AssertionResponsePayload: nonisolated Encodable, Sendable {
+struct AssertionResponsePayload: Sendable {
     let clientDataJSON: String
     let authenticatorData: String
     let signature: String

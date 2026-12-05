@@ -1,6 +1,4 @@
-import Foundation
-
-struct CredentialDescriptor: nonisolated Codable, Sendable {
+struct CredentialDescriptor: Sendable {
     let type: String
     let id: String
     let transports: [String]?

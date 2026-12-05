@@ -1,6 +1,4 @@
-import Foundation
-
-struct PublicKeyCredentialParameters: nonisolated Codable, Sendable {
+struct PublicKeyCredentialParameters: Sendable {
     let type: String
     let alg: Int
 }

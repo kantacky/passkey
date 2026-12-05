@@ -1,6 +1,6 @@
 import Foundation
 
-struct User: nonisolated Decodable, Sendable {
+struct User: Sendable {
     let id: UUID
     let email: String
     let userHandle: String

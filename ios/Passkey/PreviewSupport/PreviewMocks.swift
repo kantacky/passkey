@@ -97,7 +97,6 @@
             PasskeyCredential(
                 id: "credential-1",
                 name: "iPhone",
-                aaguid: nil,
                 providerName: "iCloud キーチェーン",
                 customName: nil,
                 iconLight: nil,
@@ -112,7 +111,6 @@
             PasskeyCredential(
                 id: "credential-2",
                 name: nil,
-                aaguid: nil,
                 providerName: "セキュリティキー",
                 customName: nil,
                 iconLight: nil,
@@ -128,14 +126,6 @@
     }
 
     extension UserSession {
-        init(id: UUID, deviceLabel: String, createdAt: Date, lastSeenAt: Date, current: Bool) {
-            self.id = id
-            self.deviceLabel = deviceLabel
-            self.createdAt = createdAt
-            self.lastSeenAt = lastSeenAt
-            self.current = current
-        }
-
         static let previews = [
             UserSession(
                 id: UUID(), deviceLabel: "iPhone", createdAt: .now.addingTimeInterval(-86_400),

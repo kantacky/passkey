@@ -1,6 +1,4 @@
-import Foundation
-
-enum SessionKind: String, nonisolated Codable, Sendable {
+enum SessionKind: String, Sendable {
     case normal
     case recovery
 }

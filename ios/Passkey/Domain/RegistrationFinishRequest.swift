@@ -1,6 +1,4 @@
-import Foundation
-
-struct RegistrationFinishRequest: nonisolated Encodable, Sendable {
+struct RegistrationFinishRequest: Sendable {
     let id: String
     let rawId: String
     let type: String

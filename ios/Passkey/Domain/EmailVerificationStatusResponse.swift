@@ -1,5 +1,3 @@
-import Foundation
-
-struct EmailVerificationStatusResponse: nonisolated Decodable, Sendable {
+struct EmailVerificationStatusResponse: Sendable {
     let status: VerificationStatus
 }
