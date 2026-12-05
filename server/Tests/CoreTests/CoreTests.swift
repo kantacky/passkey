@@ -124,7 +124,7 @@ struct EmailVerificationUseCaseTests {
         #expect(options.options.challenge.count == 32)
         #expect(options.options.user.id.count == 64)
         #expect(options.options.user.name == "user@example.com")
-        #expect(options.options.publicKeyCredentialParameters.map(\.alg.rawValue) == [-7, -257])
+        #expect(options.options.publicKeyCredentialParameters.map(\.alg.rawValue) == [-8, -7, -257])
         #expect(options.options.authenticatorSelection?.userVerification == .required)
         #expect(options.options.authenticatorSelection?.residentKey == .required)
     }

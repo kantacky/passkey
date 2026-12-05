@@ -37,6 +37,7 @@ public struct RegistrationResult: Sendable, Equatable {
 extension AuthCore {
     public static var supportedCredentialParameters: [PublicKeyCredentialParameters] {
         [
+            PublicKeyCredentialParameters(alg: .algEdDSA),
             PublicKeyCredentialParameters(alg: .algES256),
             PublicKeyCredentialParameters(alg: .algRS256),
         ]

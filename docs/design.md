@@ -139,7 +139,7 @@ CI を導入する場合も mise（`jdx/mise-action`）と swiftly で揃える�
 | `user.name` | Email（Email をユーザー名として扱う） |
 | `user.displayName` | Email（表示名機能は持たない） |
 | `challenge` | 32 バイト乱数、サーバー保存、有効期限 5 分、使い捨て |
-| `pubKeyCredParams` | `-7`(ES256), `-257`(RS256)。Ed25519（`-8`）は `webauthn-swift` が未対応のため載せない（§11） |
+| `pubKeyCredParams` | `-8`(EdDSA / Ed25519), `-7`(ES256), `-257`(RS256)。EdDSA は `kantacky/swift-webauthn` の `kantacky/support-eddsa` ブランチで対応 |
 | `authenticatorSelection.residentKey` | `required` |
 | `authenticatorSelection.userVerification` | `required`（AAL2 のため。UV できない認証器を登録させない） |
 | `authenticatorSelection.authenticatorAttachment` | 指定しない |
@@ -156,7 +156,7 @@ Web と iOS は同じ RP ID を使い、iOS アプリは Associated Domains（`w
 
 iOS は登録・認証とも、`ASAuthorizationPlatformPublicKeyCredentialProvider` と `ASAuthorizationSecurityKeyPublicKeyCredentialProvider` の 2 つのリクエストを 1 つの `ASAuthorizationController` に渡す。
 
-- セキュリティキー用リクエストにも `userVerificationPreference = .required`、`excludedCredentials`（登録時）、`allowedCredentials`（再認証時）、`credentialParameters`（ES256 / RS256）、`residentKeyPreference = .required` を設定する。UV 必須のため PIN を設定したキーが必要。
+- セキュリティキー用リクエストにも `userVerificationPreference = .required`、`excludedCredentials`（登録時）、`allowedCredentials`（再認証時）、`credentialParameters`（EdDSA / ES256 / RS256）、`residentKeyPreference = .required` を設定する。UV 必須のため PIN を設定したキーが必要。
 - Conditional UI（`performAutoFillAssistedRequests()`）はプラットフォーム用リクエストのみ（セキュリティキーはボタンからのモーダルで使う）。
 - 受け入れ条件として、Web で登録 → iOS アプリでサインイン、およびその逆を実機で確認する（セキュリティキーを含む）。
 
@@ -205,7 +205,7 @@ iOS は登録・認証とも、`ASAuthorizationPlatformPublicKeyCredentialProvid
 
 #### ライブラリとアプリの分担
 
-`webauthn-swift`（1.0.0-beta.4）が行う検証と、アプリで実装する検証を分ける。
+`webauthn-swift`（`kantacky/swift-webauthn` の `kantacky/support-eddsa` ブランチ。`1.0.0-beta.4` ベース）が行う検証と、アプリで実装する検証を分ける。
 
 | 検証 | 担当 |
 | --- | --- |
@@ -649,7 +649,7 @@ ios/Passkey/
 | ディレクトリ | `server/` |
 | Swift | 6.4.3（swiftly で管理、`server/.swift-version` で固定。`swift-tools-version:6.4`、言語モード 6） |
 | フレームワーク | Hummingbird 2 |
-| WebAuthn | `swift-server/webauthn-swift` |
+| WebAuthn | `kantacky/swift-webauthn`（`kantacky/support-eddsa` ブランチ。EdDSA 対応のための `swift-server/webauthn-swift` のフォーク） |
 | DB | Cloudflare D1。コンテナから `http://d1.internal/batch` へ送り、Worker が D1 binding で実行する |
 | ログ | swift-log（Containers の observability logs） |
 | メール | Cloudflare Email Service。コンテナから `http://mail.internal/send` へ送り、Worker が `send_email` binding で送信する。`MailSender` protocol で抽象化し、テストではモック |
@@ -798,7 +798,7 @@ web/
 
 | 項目 | 結果 | 反映 |
 | --- | --- | --- |
-| `webauthn-swift` の Ed25519 | `COSEAlgorithmIdentifier` で `-8` がコメントアウトされており未対応 | §3.1 から `-8` を削除 |
+| `webauthn-swift` の Ed25519 | 本家は `-8` がコメントアウトされており未対応。フォーク `kantacky/swift-webauthn` の `kantacky/support-eddsa` で対応 | §3.1 に `-8` を追加 |
 | `webauthn-swift` の状態と検証範囲 | 最新 `1.0.0-beta.4`、最終コミット 2026-11-20（活発）。`crossOrigin`・BE/BS・`userHandle`・`uvInitialized` は検証しない。signCount 減少で例外 | §3.3 に分担表、§9.2 の Origin を単一に |
 | Apple Signal API | `ASCredentialUpdater`（26.0）→ `ASCredentialDataManager`（26.2、旧名は非推奨）。別アカウント削除の不具合は未修正 | §4.3, §4.6, §8 |
 | `cf` CLI | `1.0.0-rc.6` が最新（rc.5 も存在）。Node `^22.23.0 \|\| ^24.22.0 \|\| ^26.12.0` が必要 | §10 を rc.6・Node 併用に変更 |
