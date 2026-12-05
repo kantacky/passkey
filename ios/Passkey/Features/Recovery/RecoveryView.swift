@@ -38,8 +38,6 @@ struct RecoveryView: View {
 
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("アカウントを回復")
-                .font(.largeTitle.bold())
             Text("メールアドレスの所有を確認した後、新しいパスキーの作成が必要です。回復セッションは 15 分間有効です。")
                 .foregroundStyle(.secondary)
             TextField("メールアドレス", text: Bindable(model).email)
