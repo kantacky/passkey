@@ -38,26 +38,27 @@ struct SignUpView: View {
 
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("アカウントを作成")
-                .font(.largeTitle.bold())
-            Text("メールアドレスの所有を確認してから、パスキーを作成します。")
-                .foregroundStyle(.secondary)
             TextField("メールアドレス", text: Bindable(model).email)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .textContentType(.emailAddress)
-                .textFieldStyle(.roundedBorder)
+                .padding()
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.secondary.opacity(0.1))
+                )
             Button {
                 Task { await model.startButtonTapped() }
             } label: {
                 HStack {
                     if model.isWorking { ProgressView() }
-                    Text("確認メールを送信")
+                    Label("確認メールを送信", systemImage: "paperplane.fill")
                 }
-                .frame(maxWidth: .infinity)
+                .padding(8)
             }
             .buttonStyle(.borderedProminent)
+            .buttonSizing(.flexible)
             .disabled(model.isWorking || model.email.isEmpty)
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)
@@ -69,12 +70,6 @@ struct SignUpView: View {
 
     private var createPasskeyStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("パスキーを作成")
-                .font(.largeTitle.bold())
-            Text(
-                "パスキーは、顔・指紋・画面ロックを使ってサインインするためのデジタルの鍵です。iCloud キーチェーンや Google パスワードマネージャーなどのパスワード管理に保存され、同じアカウントの他の端末でも使えます。"
-            )
-            .foregroundStyle(.secondary)
             Button {
                 Task {
                     if let session = await model.createPasskeyButtonTapped() {
@@ -107,7 +102,12 @@ struct SignUpView: View {
     NavigationStack {
         SignUpView(
             model: SignUpViewModel(
-                api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
-                sessionStore: PreviewSessionStore()), onSignedIn: { _ in })
+                api: PreviewAPIClient(),
+                passkeyService: PreviewPasskeyService(),
+                sessionStore: PreviewSessionStore()
+            ),
+            onSignedIn: { _ in
+            }
+        )
     }
 }
