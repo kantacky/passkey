@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { ErrorMessage, Page } from "../components/Feedback";
 import { isApiError } from "../lib/api";
@@ -16,7 +16,9 @@ function SignInPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const signIn = async () => {
+  const autoStarted = useRef(false);
+
+  const signIn = async ({ automatic = false } = {}) => {
     setBusy(true);
     setError("");
     try {
@@ -24,11 +26,20 @@ function SignInPage() {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
       void navigate({ to: "/passkeys" });
     } catch (cause) {
+      // 自動で出したダイアログを閉じただけならエラーにしない
+      if (automatic && classifyWebAuthnError(cause) === "cancelled") return;
       handleError(cause, setError);
     } finally {
       setBusy(false);
     }
   };
+
+  // 画面を開いたらすぐにパスキーのダイアログを出す
+  useEffect(() => {
+    if (autoStarted.current) return;
+    autoStarted.current = true;
+    void signIn({ automatic: true });
+  });
 
   return (
     <Page title="サインイン" description="パスキーでサインインしてください。">
