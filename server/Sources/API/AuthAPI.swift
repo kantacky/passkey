@@ -181,7 +181,7 @@ public struct APIBuilder: Sendable {
     router.post("/api/v1/authentications/options") { request, context in
       let input = try? await request.decode(as: AuthenticationOptionsRequest.self, context: context)
       let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials)
+      let auth = try await self.optionalAuth(credentials, recoveryAsAnonymous: true)
       let data = try await self.core.authenticationOptions(
         reauth: input?.reauth ?? false, authenticatedContext: auth)
       return try self.json(
@@ -192,7 +192,7 @@ public struct APIBuilder: Sendable {
       let wire = try await request.decode(
         as: AuthenticationCredentialRequest.self, context: context)
       let credentials = try self.credentials(request)
-      let auth = try await self.optionalAuth(credentials)
+      let auth = try await self.optionalAuth(credentials, recoveryAsAnonymous: true)
       let result = try await self.core.finishAuthentication(
         input: wire.coreInput(),
         authenticatedContext: auth,
@@ -337,14 +337,22 @@ public struct APIBuilder: Sendable {
     )
   }
 
-  private func optionalAuth(_ credentials: RequestCredentials, allowRecovery: Bool = false)
-    async throws -> AuthenticatedContext?
-  {
+  /// - Parameter recoveryAsAnonymous: 回復セッションを未認証として扱う。
+  ///   回復セッションの Cookie が残っていてもパスキーでサインインできるようにするため。
+  private func optionalAuth(
+    _ credentials: RequestCredentials,
+    allowRecovery: Bool = false,
+    recoveryAsAnonymous: Bool = false
+  ) async throws -> AuthenticatedContext? {
     guard let token = credentials.sessionToken else { return nil }
     do {
       return try await core.authenticate(token: token, allowRecovery: allowRecovery)
     } catch let error as AuthError where error == .unauthenticated {
       // 期限切れ・削除済みセッションの Cookie が残っていても、未認証として扱う
+      return nil
+    } catch let error as AuthError
+      where recoveryAsAnonymous && error == .recoverySessionRestricted
+    {
       return nil
     }
   }
