@@ -21,19 +21,6 @@ export function isWebAuthnSupported(): boolean {
   );
 }
 
-export async function isConditionalUiAvailable(): Promise<boolean> {
-  if (!isWebAuthnSupported()) return false;
-  const ctor = window.PublicKeyCredential as typeof PublicKeyCredential & {
-    isConditionalMediationAvailable?: () => Promise<boolean>;
-  };
-  if (!ctor.isConditionalMediationAvailable) return false;
-  try {
-    return await ctor.isConditionalMediationAvailable();
-  } catch {
-    return false;
-  }
-}
-
 export async function isPlatformAuthenticatorAvailable(): Promise<
   boolean | null
 > {
@@ -63,15 +50,11 @@ export async function createPasskey(
 
 export async function getPasskey(
   optionsJson: AuthenticationOptionsLike,
-  mediation?: CredentialMediationRequirement,
-  signal?: AbortSignal,
 ): Promise<JsonCredential> {
   if (!isWebAuthnSupported()) throw new Error("unsupported");
   const publicKey = parseRequestOptions(optionsJson);
   const credential = (await navigator.credentials.get({
     publicKey,
-    mediation,
-    signal,
   })) as PublicKeyCredentialWithJson | null;
   if (!credential) throw new Error("credential_not_selected");
   return requestCredentialToJSON(credential);

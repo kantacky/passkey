@@ -15,15 +15,12 @@ export async function registerPasskey(): Promise<unknown> {
   return api("/registrations", { method: "POST", body: credential });
 }
 
-export async function authenticateWithPasskey(
-  mediation?: CredentialMediationRequirement,
-  signal?: AbortSignal,
-): Promise<unknown> {
+export async function authenticateWithPasskey(): Promise<unknown> {
   const options = await api<AuthenticationOptionsResponse>(
     "/authentications/options",
     { method: "POST", body: {} },
   );
-  const assertion = await getPasskey(options, mediation, signal);
+  const assertion = await getPasskey(options);
   try {
     return await api("/authentications", { method: "POST", body: assertion });
   } catch (error) {
