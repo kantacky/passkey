@@ -41,6 +41,13 @@
           ],
         },         {
           "kind": "group",
+          "path": "DesignSystem",
+          "children": [
+            { "path": "FilledTextFieldStyle.swift", "target-membership": [ "Passkey/compile-sources" ] },
+            { "path": "PrimaryButtonStyle.swift", "target-membership": [ "Passkey/compile-sources" ] },
+          ],
+        },         {
+          "kind": "group",
           "path": "Domain",
           "children": [
             { "path": "AssertionFinishRequest.swift", "target-membership": [ "Passkey/compile-sources" ] },
