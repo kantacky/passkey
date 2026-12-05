@@ -22,6 +22,7 @@ export const syncedPasskey: Passkey = {
   lastUsedAt: hoursAgo(2),
   backupEligible: true,
   backupState: true,
+  alg: -7,
 };
 
 export const syncablePasskey: Passkey = {
@@ -33,6 +34,7 @@ export const syncablePasskey: Passkey = {
   lastUsedAt: null,
   backupEligible: true,
   backupState: false,
+  alg: -7,
 };
 
 export const securityKeyPasskey: Passkey = {
@@ -42,6 +44,7 @@ export const securityKeyPasskey: Passkey = {
   lastUsedAt: hoursAgo(240),
   backupEligible: false,
   backupState: false,
+  alg: -7,
 };
 
 export const currentSession: SessionInfo = {

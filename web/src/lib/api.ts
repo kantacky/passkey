@@ -98,7 +98,24 @@ export type Passkey = {
   lastUsedAt?: string | null;
   backupEligible: boolean;
   backupState: boolean;
+  alg?: number | null;
 };
+
+export function algorithmName(alg: number | null | undefined): string | null {
+  switch (alg) {
+    case null:
+    case undefined:
+      return null;
+    case -7:
+      return "ES256";
+    case -8:
+      return "EdDSA";
+    case -257:
+      return "RS256";
+    default:
+      return `COSE ${alg}`;
+  }
+}
 
 export type PasskeysResponse = {
   passkeys: Passkey[];

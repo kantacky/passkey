@@ -15,7 +15,7 @@ import {
   ReauthenticationPrompt,
   useReauthenticatedAction,
 } from "../../components/Reauthentication";
-import { isApiError, type Passkey } from "../../lib/api";
+import { algorithmName, isApiError, type Passkey } from "../../lib/api";
 import { registerPasskey } from "../../lib/passkey-actions";
 import { queryClient } from "../../lib/queryClient";
 import { signalAllAcceptedCredentials } from "../../lib/signal";
@@ -273,6 +273,12 @@ function PasskeyCard({
                 : "まだ使用されていません"}
             </dd>
           </div>
+          {algorithmName(passkey.alg) ? (
+            <div className="flex gap-4">
+              <dt className="text-muted-foreground min-w-32">アルゴリズム</dt>
+              <dd className="m-0">{algorithmName(passkey.alg)}</dd>
+            </div>
+          ) : null}
           <div className="flex gap-4">
             <dt className="text-muted-foreground min-w-32">同期</dt>
             <dd className="m-0">
