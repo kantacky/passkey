@@ -15,13 +15,17 @@ struct PasskeysView: View {
                     Text("パスキーは、顔・指紋・画面ロックを使ってサインインするためのデジタルの鍵です。パスワード管理に保存され、同じアカウントの他の端末でも使えます。")
                         .foregroundStyle(.secondary)
                     Button {
-                        model.showsAddPasskeyExplanation = true
+                        Task { await model.addPasskeyButtonTapped() }
                     } label: {
-                        Label("パスキーを追加", systemImage: "plus")
+                        HStack {
+                            Label("パスキーを追加", systemImage: "plus")
+                            if model.isWorking {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
                     }
                     .disabled(model.isWorking)
-                } header: {
-                    Text("パスキー")
                 }
 
                 Section {
@@ -37,6 +41,8 @@ struct PasskeysView: View {
                             }
                         }
                     }
+                } header: {
+                    Text("登録済みのパスキー")
                 }
 
                 if let noticeMessage = model.noticeMessage {
@@ -70,38 +76,6 @@ struct PasskeysView: View {
                 }
             } message: {
                 Text("削除すると、このパスキーではサインインできなくなります。")
-            }
-            .sheet(isPresented: Bindable(model).showsAddPasskeyExplanation) {
-                NavigationStack {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("パスキーを作成")
-                            .font(.largeTitle.bold())
-                        Text(
-                            "パスキーは、顔・指紋・画面ロックを使ってサインインするためのデジタルの鍵です。iCloud キーチェーンや Google パスワードマネージャーなどのパスワード管理に保存され、同じアカウントの他の端末でも使えます。"
-                        )
-                        .foregroundStyle(.secondary)
-                        Button {
-                            Task { await model.addPasskeyButtonTapped() }
-                        } label: {
-                            HStack {
-                                if model.isWorking { ProgressView() }
-                                Text("パスキーを作成")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.isWorking)
-                        Spacer()
-                    }
-                    .padding()
-                    .navigationTitle("パスキーを追加")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("キャンセル") { model.showsAddPasskeyExplanation = false }
-                        }
-                    }
-                }
-                .presentationDetents([.medium, .large])
             }
             .sheet(item: renameCandidateBinding) { passkey in
                 NavigationStack {

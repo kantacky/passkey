@@ -17,7 +17,6 @@ final class PasskeysViewModel {
     var renameCandidate: PasskeyCredential?
     var renameText = ""
     var showRevokeOthersPrompt = false
-    var showsAddPasskeyExplanation = false
     var noticeMessage: String?
 
     init(
@@ -53,7 +52,6 @@ final class PasskeysViewModel {
             } else {
                 noticeMessage = "パスキーを作成しました。次回からこのパスキーでサインインできます。"
             }
-            showsAddPasskeyExplanation = false
             showRevokeOthersPrompt = true
         }
     }
