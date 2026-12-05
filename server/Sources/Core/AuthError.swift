@@ -34,8 +34,6 @@ public struct AuthError: Error, Sendable, Equatable {
     statusCode: 403, code: "reauthentication_required", message: "再認証が必要です")
   public static let recoverySessionRestricted = Self(
     statusCode: 403, code: "recovery_session_restricted", message: "回復セッションではこの操作はできません")
-  public static let recentlyRecovered = Self(
-    statusCode: 403, code: "recently_recovered", message: "回復後 24 時間はこの操作を実行できません")
   public static let notFound = Self(statusCode: 404, code: "not_found", message: "見つかりません")
   public static let lastPasskey = Self(
     statusCode: 409, code: "last_passkey", message: "最後のパスキーは削除できません")

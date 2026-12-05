@@ -153,12 +153,6 @@ paths:
         - {}
         - sessionCookie: []
         - bearer: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AuthenticationOptionsRequest"
       responses:
         "200":
           description: OK
@@ -267,12 +261,6 @@ paths:
       operationId: deleteMe
       tags: [Me]
       summary: アカウントを削除する
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/DeleteMeRequest"
       responses:
         "204":
           description: 削除した
@@ -396,7 +384,10 @@ components:
               type: string
     VerificationPurpose:
       type: string
-      enum: [signup, recovery, email_change]
+      enum: [signup, recovery, email_change, reauthentication]
+      description: |
+        reauthentication はサインイン中のユーザーの現在のメールアドレスで本人確認する。
+        確認から 5 分間、パスキー追加・メールアドレス変更・アカウント削除ができる。
     FlowStatus:
       type: string
       enum: [pending, verified, consumed, expired]
@@ -405,10 +396,11 @@ components:
       enum: [normal, recovery]
     StartEmailVerificationRequest:
       type: object
-      required: [email, purpose]
+      required: [purpose]
       properties:
         email:
           type: string
+          description: reauthentication 以外で必須。reauthentication では送らない（現在のメールアドレスを使う）
         purpose:
           $ref: "#/components/schemas/VerificationPurpose"
     StartEmailVerificationResponse:
@@ -565,11 +557,6 @@ components:
       type: object
       description: WebAuthn の拡張の結果。サーバーは使わない
       additionalProperties: true
-    AuthenticationOptionsRequest:
-      type: object
-      properties:
-        reauth:
-          type: boolean
     AuthenticationOptionsResponse:
       type: object
       required: [challenge, rpId]
@@ -684,15 +671,13 @@ components:
           description: iOS にのみ返すセッショントークン
     AuthenticationResponse:
       type: object
-      required: [user, reauthenticated]
+      required: [user]
       properties:
         user:
           $ref: "#/components/schemas/User"
         token:
           type: string
           description: iOS にのみ返すセッショントークン
-        reauthenticated:
-          type: boolean
     MeResponse:
       type: object
       required: [id, email, userHandle, kind]
@@ -707,9 +692,6 @@ components:
           description: base64url
         kind:
           $ref: "#/components/schemas/SessionKind"
-        recoveredAt:
-          type: string
-          format: date-time
     SessionInfo:
       type: object
       required: [id, deviceLabel, createdAt, lastSeenAt, isCurrent]
@@ -757,10 +739,3 @@ components:
           type: array
           items:
             type: string
-    DeleteMeRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          type: string
-          description: 確認のため現在のメールアドレスを入力させる

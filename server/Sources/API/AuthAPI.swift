@@ -151,6 +151,11 @@ struct APIHandler: APIProtocol {
       response = .init(
         status: .verified, kind: .recovery,
         token: credentials.client == .ios ? issued.token : nil)
+    case .reauthenticated(let issued):
+      issueSession(issued, credentials: credentials, deleteFlowCookie: true)
+      response = .init(
+        status: .verified, kind: .normal,
+        token: credentials.client == .ios ? issued.token : nil)
     case .emailChanged(let issued, let email):
       issueSession(issued, credentials: credentials, deleteFlowCookie: true)
       response = .init(
@@ -220,14 +225,7 @@ struct APIHandler: APIProtocol {
   func getAuthenticationOptions(_ input: Operations.GetAuthenticationOptions.Input) async throws
     -> Operations.GetAuthenticationOptions.Output
   {
-    let reauth: Bool
-    switch input.body {
-    case .json(let body): reauth = body.reauth ?? false
-    case nil: reauth = false
-    }
-    let credentials = try credentials()
-    let auth = try await optionalAuth(credentials, recoveryAsAnonymous: true)
-    let data = try await core.authenticationOptions(reauth: reauth, authenticatedContext: auth)
+    let data = try await core.authenticationOptions()
     let options = data.options
     return .ok(
       .init(
@@ -260,8 +258,7 @@ struct APIHandler: APIProtocol {
         body: .json(
           .init(
             user: .init(result.user),
-            token: credentials.client == .ios ? result.session.token : nil,
-            reauthenticated: result.isReauthentication
+            token: credentials.client == .ios ? result.session.token : nil
           ))))
   }
 
@@ -313,16 +310,14 @@ struct APIHandler: APIProtocol {
             id: auth.user.id.uuidString,
             email: auth.user.email,
             userHandle: auth.user.userHandle.pkBase64URLEncodedString(),
-            kind: .init(auth.session.kind),
-            recoveredAt: auth.user.recoveredAt
+            kind: .init(auth.session.kind)
           ))))
   }
 
   func deleteMe(_ input: Operations.DeleteMe.Input) async throws -> Operations.DeleteMe.Output {
-    guard case .json(let body) = input.body else { throw AuthError.invalidRequest() }
     let auth = try await requiredAuth()
     let credentials = try credentials()
-    try await core.deleteUser(email: body.email, context: auth, country: credentials.country)
+    try await core.deleteUser(context: auth, country: credentials.country)
     if credentials.sessionUsesCookie {
       setCookie(deleteSessionCookie())
     }

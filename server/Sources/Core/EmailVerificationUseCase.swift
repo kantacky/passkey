@@ -11,29 +11,38 @@ public enum EmailVerificationVerifyResult: Sendable, Equatable {
   case signupVerified
   case recoverySession(IssuedSession)
   case emailChanged(IssuedSession, email: String)
+  case reauthenticated(IssuedSession)
 }
 
 extension AuthCore {
   public func startEmailVerification(
-    email rawEmail: String,
+    email rawEmail: String?,
     purpose: VerificationPurpose,
     client: ClientKind,
     ip: String,
     userAgent: String?,
     authenticatedContext: AuthenticatedContext? = nil
   ) async throws -> EmailVerificationStartResult {
-    let email = SecurityUtils.normalizeEmail(rawEmail)
-    guard email.contains("@"), email.count <= 320 else {
-      throw AuthError.invalidRequest("メールアドレスが正しくありません")
-    }
-
     var sessionID: UUID?
-    if purpose == .emailChange {
+    let email: String
+    switch purpose {
+    case .reauthentication:
+      // 本人確認はサインイン中のユーザーの現在のメールアドレスにだけ送る
+      guard rawEmail == nil else {
+        throw AuthError.invalidRequest("本人確認ではメールアドレスを指定できません")
+      }
+      guard let context = authenticatedContext else { throw AuthError.unauthenticated }
+      guard context.session.kind == .normal else { throw AuthError.recoverySessionRestricted }
+      sessionID = context.session.id
+      email = context.user.email
+    case .emailChange:
       guard let context = authenticatedContext else { throw AuthError.unauthenticated }
       guard context.session.kind == .normal else { throw AuthError.recoverySessionRestricted }
       try requireReauthenticated(context)
-      try requireNotRecentlyRecovered(context)
       sessionID = context.session.id
+      email = try validatedEmail(rawEmail)
+    case .signup, .recovery:
+      email = try validatedEmail(rawEmail)
     }
 
     let current = now
@@ -180,8 +189,7 @@ extension AuthCore {
       }
       let device = SecurityUtils.deviceLabel(userAgent: userAgent, client: flow.client)
       let issued = makeSession(
-        userID: user.id, kind: .recovery, flowID: flow.id, deviceLabel: device,
-        reauthenticated: false)
+        userID: user.id, kind: .recovery, flowID: flow.id, deviceLabel: device)
       guard
         try await store.consumeFlowAndCreateRecoverySession(
           flowID: flow.id, session: issued.session, consumedAt: current)
@@ -193,6 +201,25 @@ extension AuthCore {
         notificationMail(
           email: user.email, operation: "アカウント回復の開始", deviceLabel: device, country: country))
       return .recoverySession(issued)
+
+    case .reauthentication:
+      guard let context = authenticatedContext, context.session.kind == .normal else {
+        throw AuthError.unauthenticated
+      }
+      guard context.session.id == flow.sessionID, context.user.email == flow.email else {
+        throw AuthError.deviceMismatch
+      }
+      let newToken = SecurityUtils.randomToken()
+      guard
+        let rotated = try await store.consumeFlowAndReauthenticateSession(
+          flowID: flow.id, sessionID: context.session.id, newTokenHash: tokenHash(newToken),
+          at: current)
+      else {
+        throw AuthError.flowExpired
+      }
+      securityEvent(
+        "reauthentication_succeeded", metadata: ["user_id": "\(context.user.id.uuidString)"])
+      return .reauthenticated(IssuedSession(session: rotated, token: newToken))
 
     case .emailChange:
       guard let context = authenticatedContext, context.session.kind == .normal else {
@@ -229,6 +256,14 @@ extension AuthCore {
           email: flow.email, operation: "メールアドレス変更の完了", deviceLabel: device, country: country))
       return .emailChanged(issued, email: flow.email)
     }
+  }
+
+  private func validatedEmail(_ rawEmail: String?) throws -> String {
+    let email = SecurityUtils.normalizeEmail(rawEmail ?? "")
+    guard email.contains("@"), email.count <= 320 else {
+      throw AuthError.invalidRequest("メールアドレスが正しくありません")
+    }
+    return email
   }
 
   private func maskEmail(_ email: String) -> String {

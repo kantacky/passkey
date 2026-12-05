@@ -266,15 +266,30 @@ public struct D1AuthStore: AuthStore {
     ])
   }
 
-  public func rotateSessionToken(sessionID: UUID, newTokenHash: Data, reauthenticatedAt: Date?)
-    async throws -> Session?
-  {
-    try await query(
-      """
-      UPDATE sessions SET token_hash = ?, reauthenticated_at = COALESCE(?, reauthenticated_at)
-      WHERE id = ? RETURNING \(Self.sessionColumns)
-      """, [.blob(newTokenHash), .date(reauthenticatedAt), .uuid(sessionID)]
-    ).first.map(decodeSession)
+  public func consumeFlowAndReauthenticateSession(
+    flowID: UUID, sessionID: UUID, newTokenHash: Data, at: Date
+  ) async throws -> Session? {
+    do {
+      let results = try await execute([
+        D1Statement(
+          """
+          UPDATE email_verifications SET consumed_at = ?
+          WHERE id = ? AND verified_at IS NULL AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > ?
+          """, [.date(at), .uuid(flowID), .date(at)]),
+        Self.guardStatement("flow_unavailable", unless: "changes() > 0", []),
+        D1Statement(
+          """
+          UPDATE sessions SET token_hash = ?, reauthenticated_at = ?
+          WHERE id = ? RETURNING \(Self.sessionColumns)
+          """, [.blob(newTokenHash), .date(at), .uuid(sessionID)]),
+        Self.guardStatement("session_unavailable", unless: "changes() > 0", []),
+      ])
+      return try results[2].rows.first.map(decodeSession)
+    } catch let error as D1Error
+      where error.guardReason == "flow_unavailable" || error.guardReason == "session_unavailable"
+    {
+      return nil
+    }
   }
 
   public func touchSession(sessionID: UUID, at: Date) async throws {

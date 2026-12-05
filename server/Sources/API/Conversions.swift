@@ -20,6 +20,7 @@ extension VerificationPurpose {
     case .signup: self = .signup
     case .recovery: self = .recovery
     case .emailChange: self = .emailChange
+    case .reauthentication: self = .reauthentication
     }
   }
 }

@@ -474,6 +474,127 @@ struct SessionSecurityPolicyTests {
     }
   }
 
+  @Test("email reauthentication refreshes the session and unlocks sensitive operations")
+  func emailReauthentication() async throws {
+    let store = InMemoryAuthStore()
+    let sender = RecordingMailSender()
+    let (user, session, token) = try await seedSession(
+      store: store, at: epoch, reauthenticated: false)
+    let currentCore = AuthCore(
+      store: store,
+      configuration: AuthConfiguration(
+        rpID: "passkey.example.com", origin: "https://passkey.example.com"),
+      mailQueue: MailQueue(sender: sender, logger: Logger(label: "test.reauth")),
+      now: { [epoch] in epoch }
+    )
+    let context = try await currentCore.authenticate(token: token)
+    do {
+      _ = try await currentCore.registrationOptions(flowSecret: nil, authenticatedContext: context)
+      Issue.record("passkey addition was allowed without email reauthentication")
+    } catch let error as AuthError {
+      #expect(error == .reauthenticationRequired)
+    }
+
+    let started = try await currentCore.startEmailVerification(
+      email: nil, purpose: .reauthentication, client: .web, ip: "192.0.2.10",
+      userAgent: "Safari", authenticatedContext: context)
+    try await Task.sleep(nanoseconds: 50_000_000)
+    let messages = await sender.messages()
+    #expect(messages.map(\.to) == [user.email])
+    guard
+      let code = messages.first?.text.split(whereSeparator: \.isWhitespace).compactMap({
+        word -> String? in
+        let value = String(word)
+        return value.count == 6 && value.allSatisfy(\.isNumber) ? value : nil
+      }).first
+    else {
+      Issue.record("reauthentication mail did not contain a 6 digit code")
+      return
+    }
+
+    let result = try await currentCore.verifyEmailVerification(
+      id: started.id, secret: started.secret, token: nil, code: code,
+      authenticatedContext: context, ip: "192.0.2.10", userAgent: "Safari")
+    guard case .reauthenticated(let issued) = result else {
+      Issue.record("unexpected verification result \(result)")
+      return
+    }
+    #expect(issued.session.id == session.id)
+    #expect(issued.session.reauthenticatedAt == epoch)
+    #expect(issued.token != token)
+    do {
+      _ = try await currentCore.authenticate(token: token)
+      Issue.record("the pre-reauthentication token was still accepted")
+    } catch let error as AuthError {
+      #expect(error == .unauthenticated)
+    }
+
+    let refreshed = try await currentCore.authenticate(token: issued.token)
+    let options = try await currentCore.registrationOptions(
+      flowSecret: nil, authenticatedContext: refreshed)
+    #expect(options.options.user.name == user.email)
+  }
+
+  @Test("email reauthentication cannot target another address")
+  func emailReauthenticationRejectsEmail() async throws {
+    let store = InMemoryAuthStore()
+    let (_, _, token) = try await seedSession(store: store, at: epoch)
+    let currentCore = core(store: store, at: epoch)
+    let context = try await currentCore.authenticate(token: token)
+    do {
+      _ = try await currentCore.startEmailVerification(
+        email: "attacker@example.com", purpose: .reauthentication, client: .web,
+        ip: "192.0.2.10", userAgent: "Safari", authenticatedContext: context)
+      Issue.record("reauthentication accepted an arbitrary email")
+    } catch let error as AuthError {
+      #expect(error.code == "invalid_request")
+    }
+  }
+
+  @Test("passkey deletion and session revocation do not require reauthentication")
+  func operationsWithoutReauthentication() async throws {
+    let store = InMemoryAuthStore()
+    let (user, session, token) = try await seedSession(
+      store: store, at: epoch, reauthenticated: false)
+    let otherSession = Session(
+      id: SecurityUtils.uuidv7(at: epoch), userID: user.id,
+      tokenHash: SecurityUtils.randomBytes(count: 32), kind: .normal, deviceLabel: "Chrome",
+      reauthenticatedAt: nil, createdAt: epoch, lastSeenAt: epoch,
+      expiresAt: epoch.addingTimeInterval(3600))
+    try await store.createSession(otherSession, maximumPerUser: 20)
+    let extraPasskey = Passkey(
+      id: SecurityUtils.randomBytes(count: 32), userID: user.id, publicKey: Data([1]), alg: -7,
+      signCount: 0, aaguid: nil, transports: [], uvInitialized: true,
+      backupEligible: true, backupState: true, createdAt: epoch)
+    #expect(try await store.addPasskey(extraPasskey) == .success)
+
+    let currentCore = core(store: store, at: epoch)
+    let context = try await currentCore.authenticate(token: token)
+    let remaining = try await currentCore.deletePasskey(
+      credentialID: extraPasskey.id, context: context)
+    #expect(remaining.count == 1)
+    try await currentCore.revokeSession(id: otherSession.id, context: context)
+    try await currentCore.revokeOtherSessions(context: context)
+    #expect(try await store.sessions(userID: user.id).map(\.id) == [session.id])
+
+    do {
+      try await currentCore.deleteUser(context: context)
+      Issue.record("account deletion was allowed without email reauthentication")
+    } catch let error as AuthError {
+      #expect(error == .reauthenticationRequired)
+    }
+  }
+
+  @Test("account deletion succeeds after reauthentication without re-entering the email")
+  func deleteUserAfterReauthentication() async throws {
+    let store = InMemoryAuthStore()
+    let (user, _, token) = try await seedSession(store: store, at: epoch)
+    let currentCore = core(store: store, at: epoch)
+    let context = try await currentCore.authenticate(token: token)
+    try await currentCore.deleteUser(context: context)
+    #expect(try await store.user(id: user.id) == nil)
+  }
+
   @Test("recovery session cannot use normal session APIs")
   func recoveryRestriction() async throws {
     let store = InMemoryAuthStore()

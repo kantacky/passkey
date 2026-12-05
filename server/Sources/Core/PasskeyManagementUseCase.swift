@@ -45,8 +45,6 @@ extension AuthCore {
     credentialID: Data, context: AuthenticatedContext, country: String? = nil
   ) async throws -> [Data] {
     guard context.session.kind == .normal else { throw AuthError.recoverySessionRestricted }
-    try requireReauthenticated(context)
-    try requireNotRecentlyRecovered(context)
     let result = try await store.deletePasskeyIfNotLast(
       userID: context.user.id, credentialID: credentialID)
     switch result {

@@ -42,6 +42,11 @@ public protocol AuthStore: Sendable {
     async throws
   func consumeFlowAndCreateRecoverySession(flowID: UUID, session: Session, consumedAt: Date)
     async throws -> Bool
+  /// フローを消費し、セッションのトークンを再発行して `reauthenticated_at` を更新する。
+  /// フローが pending でない、またはセッションがない場合は nil。
+  func consumeFlowAndReauthenticateSession(
+    flowID: UUID, sessionID: UUID, newTokenHash: Data, at: Date
+  ) async throws -> Session?
   func changeEmailConsumingFlow(
     flowID: UUID, userID: UUID, newEmail: String, sessionID: UUID, newTokenHash: Data, at: Date
   ) async throws -> EmailChangeStoreResult
@@ -50,8 +55,6 @@ public protocol AuthStore: Sendable {
   func consumeChallenge(_ challenge: Data) async throws -> WebAuthnChallenge?
 
   func createSession(_ session: Session, maximumPerUser: Int) async throws
-  func rotateSessionToken(sessionID: UUID, newTokenHash: Data, reauthenticatedAt: Date?)
-    async throws -> Session?
   func touchSession(sessionID: UUID, at: Date) async throws
   func deleteSession(id: UUID) async throws
   func deleteSessions(userID: UUID, except sessionID: UUID?) async throws

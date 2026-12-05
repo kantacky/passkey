@@ -277,6 +277,36 @@
           == .notFound)
     }
 
+    @Test("email reauthentication consumes the flow once and rotates the session token")
+    func emailReauthenticationStore() async throws {
+      let (store, executor) = try makeStore()
+      let now = Date(timeIntervalSince1970: 1_800_000_000)
+      let user = try await insertUser(executor, email: "reauth@example.com", now: now)
+      var current = session(userID: user.id, now: now)
+      current.reauthenticatedAt = nil
+      try await store.createSession(current, maximumPerUser: 20)
+      let flow = EmailVerification(
+        id: SecurityUtils.uuidv7(), email: user.email, purpose: .reauthentication,
+        sessionID: current.id, client: .web, tokenHash: SecurityUtils.randomBytes(count: 32),
+        codeHash: SecurityUtils.randomBytes(count: 32),
+        secretHash: SecurityUtils.randomBytes(count: 32), createdAt: now,
+        expiresAt: now.addingTimeInterval(600))
+      try await store.createEmailVerification(flow)
+
+      let newHash = SecurityUtils.randomBytes(count: 32)
+      let rotated = try await store.consumeFlowAndReauthenticateSession(
+        flowID: flow.id, sessionID: current.id, newTokenHash: newHash, at: now)
+      #expect(rotated?.tokenHash == newHash)
+      #expect(rotated?.reauthenticatedAt == now)
+      #expect(try await store.emailVerification(id: flow.id)?.status(at: now) == .consumed)
+      #expect(
+        try await store.consumeFlowAndReauthenticateSession(
+          flowID: flow.id, sessionID: current.id,
+          newTokenHash: SecurityUtils.randomBytes(count: 32),
+          at: now) == nil)
+      #expect(try await store.session(id: current.id)?.tokenHash == newHash)
+    }
+
     @Test("session creation prunes the least recently seen sessions")
     func sessionPruning() async throws {
       let (store, executor) = try makeStore()

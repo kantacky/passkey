@@ -149,12 +149,16 @@ public actor InMemoryAuthStore: AuthStore {
     enforceSessionLimit(userID: session.userID, maximum: maximumPerUser)
   }
 
-  public func rotateSessionToken(sessionID: UUID, newTokenHash: Data, reauthenticatedAt: Date?)
-    throws -> Session?
-  {
-    guard var session = sessionsByID[sessionID] else { return nil }
+  public func consumeFlowAndReauthenticateSession(
+    flowID: UUID, sessionID: UUID, newTokenHash: Data, at: Date
+  ) throws -> Session? {
+    guard var flow = emailVerifications[flowID], flow.status(at: at) == .pending,
+      var session = sessionsByID[sessionID]
+    else { return nil }
+    flow.consumedAt = at
+    emailVerifications[flowID] = flow
     session.tokenHash = newTokenHash
-    if let reauthenticatedAt { session.reauthenticatedAt = reauthenticatedAt }
+    session.reauthenticatedAt = at
     sessionsByID[sessionID] = session
     return session
   }

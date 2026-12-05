@@ -13,7 +13,6 @@ public struct AuthConfiguration: Sendable {
   public var sessionAbsoluteLifetime: TimeInterval
   public var recoverySessionLifetime: TimeInterval
   public var reauthenticationFreshness: TimeInterval
-  public var recoveryRestriction: TimeInterval
   public var maximumSessionsPerUser: Int
 
   public init(
@@ -27,7 +26,6 @@ public struct AuthConfiguration: Sendable {
     sessionAbsoluteLifetime: TimeInterval = 24 * 3600,
     recoverySessionLifetime: TimeInterval = 900,
     reauthenticationFreshness: TimeInterval = 300,
-    recoveryRestriction: TimeInterval = 24 * 3600,
     maximumSessionsPerUser: Int = 20
   ) {
     self.rpID = rpID
@@ -40,7 +38,6 @@ public struct AuthConfiguration: Sendable {
     self.sessionAbsoluteLifetime = sessionAbsoluteLifetime
     self.recoverySessionLifetime = recoverySessionLifetime
     self.reauthenticationFreshness = reauthenticationFreshness
-    self.recoveryRestriction = recoveryRestriction
     self.maximumSessionsPerUser = maximumSessionsPerUser
   }
 }
@@ -85,7 +82,7 @@ public struct AuthCore: Sendable {
 
   public func makeSession(
     userID: UUID, kind: SessionKind, flowID: UUID? = nil, fromRecovery: Bool = false,
-    deviceLabel: String, reauthenticated: Bool = true
+    deviceLabel: String
   ) -> IssuedSession {
     let current = now
     let token = SecurityUtils.randomToken()
@@ -100,7 +97,7 @@ public struct AuthCore: Sendable {
       flowID: flowID,
       fromRecovery: fromRecovery,
       deviceLabel: deviceLabel,
-      reauthenticatedAt: reauthenticated ? current : nil,
+      reauthenticatedAt: nil,
       createdAt: current,
       lastSeenAt: current,
       expiresAt: current.addingTimeInterval(lifetime)
@@ -140,14 +137,6 @@ public struct AuthCore: Sendable {
     else {
       throw AuthError.reauthenticationRequired
     }
-  }
-
-  public func requireNotRecentlyRecovered(_ context: AuthenticatedContext) throws {
-    guard context.session.fromRecovery,
-      let recoveredAt = context.user.recoveredAt,
-      recoveredAt.addingTimeInterval(configuration.recoveryRestriction) > now
-    else { return }
-    throw AuthError.recentlyRecovered
   }
 
   public func emailLogHash(_ email: String) -> String {
@@ -203,6 +192,7 @@ public struct AuthCore: Sendable {
     case .signup: action = "アカウント作成"
     case .recovery: action = "アカウント回復"
     case .emailChange: action = "メールアドレス変更"
+    case .reauthentication: action = "本人確認"
     }
     let link = magicLink(flowID: flowID, token: token, client: client)
     return MailMessage(
@@ -211,7 +201,7 @@ public struct AuthCore: Sendable {
       text: """
         確認コード: \(code)
 
-        \(action)を続けるには、登録を始めた画面でこの 6 桁のコードを入力してください。
+        \(action)を続けるには、操作を始めた画面でこの 6 桁のコードを入力してください。
         同じ端末では次のリンクからも確認できます（10 分間有効、1 回限り）:
         \(link)
 

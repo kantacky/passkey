@@ -44,48 +44,21 @@ public struct AuthenticationCredentialInput: Sendable {
 public struct AuthenticationResult: Sendable, Equatable {
   public var user: User
   public var session: IssuedSession
-  public var isReauthentication: Bool
 }
 
 extension AuthCore {
-  public func authenticationOptions(reauth: Bool, authenticatedContext: AuthenticatedContext?)
-    async throws -> AuthenticationOptionsData
-  {
+  public func authenticationOptions() async throws -> AuthenticationOptionsData {
     let current = now
-    let allowCredentials: [PublicKeyCredentialDescriptor]?
-    let purpose: ChallengePurpose
-    var userID: UUID?
-    var sessionID: UUID?
-
-    if reauth {
-      guard let context = authenticatedContext, context.session.kind == .normal else {
-        throw AuthError.unauthenticated
-      }
-      let passkeys = try await store.passkeys(userID: context.user.id)
-      allowCredentials = passkeys.map {
-        PublicKeyCredentialDescriptor(
-          id: [UInt8]($0.id), transports: $0.transports.map { .init($0) })
-      }
-      purpose = .reauthentication
-      userID = context.user.id
-      sessionID = context.session.id
-    } else {
-      allowCredentials = []
-      purpose = .authentication
-    }
-
     let options = webAuthn.beginAuthentication(
       timeout: .milliseconds(240_000),
-      allowCredentials: allowCredentials,
+      allowCredentials: [],
       userVerification: .required
     )
     try await store.insertChallenge(
       WebAuthnChallenge(
         id: SecurityUtils.uuidv7(at: current),
         challenge: Data(options.challenge),
-        purpose: purpose,
-        userID: userID,
-        sessionID: sessionID,
+        purpose: .authentication,
         expiresAt: current.addingTimeInterval(configuration.challengeLifetime)
       )
     )
@@ -149,23 +122,7 @@ extension AuthCore {
       throw AuthError.verificationFailed
     }
 
-    let isReauthentication: Bool
-    switch storedChallenge.purpose {
-    case .authentication:
-      isReauthentication = false
-    case .reauthentication:
-      guard let context = authenticatedContext,
-        context.session.kind == .normal,
-        context.session.id == storedChallenge.sessionID,
-        context.user.id == storedChallenge.userID,
-        passkey.userID == context.user.id
-      else {
-        throw AuthError.invalidChallenge
-      }
-      isReauthentication = true
-    case .signup, .addPasskey, .recovery:
-      throw AuthError.invalidChallenge
-    }
+    guard storedChallenge.purpose == .authentication else { throw AuthError.invalidChallenge }
 
     let assertion = AuthenticationCredential(
       id: URLEncodedBase64(input.id),
@@ -212,33 +169,13 @@ extension AuthCore {
     )
 
     let device = SecurityUtils.deviceLabel(userAgent: userAgent, client: client)
-    if isReauthentication {
-      guard let context = authenticatedContext else { throw AuthError.unauthenticated }
-      let token = SecurityUtils.randomToken()
-      guard
-        let rotated = try await store.rotateSessionToken(
-          sessionID: context.session.id,
-          newTokenHash: tokenHash(token),
-          reauthenticatedAt: current
-        )
-      else {
-        throw AuthError.unauthenticated
-      }
-      securityEvent(
-        "reauthentication_succeeded", metadata: ["user_id": "\(context.user.id.uuidString)"])
-      return AuthenticationResult(
-        user: context.user, session: IssuedSession(session: rotated, token: token),
-        isReauthentication: true)
-    }
-
     if let existing = authenticatedContext {
       try await store.deleteSession(id: existing.session.id)
     }
-    let issued = makeSession(
-      userID: handleUser.id, kind: .normal, deviceLabel: device, reauthenticated: true)
+    let issued = makeSession(userID: handleUser.id, kind: .normal, deviceLabel: device)
     try await store.createSession(
       issued.session, maximumPerUser: configuration.maximumSessionsPerUser)
     securityEvent("sign_in_succeeded", metadata: ["user_id": "\(handleUser.id.uuidString)"])
-    return AuthenticationResult(user: handleUser, session: issued, isReauthentication: false)
+    return AuthenticationResult(user: handleUser, session: issued)
   }
 }

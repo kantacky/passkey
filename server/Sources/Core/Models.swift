@@ -9,6 +9,7 @@ public enum VerificationPurpose: String, Codable, Sendable, Equatable {
   case signup
   case recovery
   case emailChange = "email_change"
+  case reauthentication
 }
 
 public enum ChallengePurpose: String, Codable, Sendable, Equatable {
@@ -16,7 +17,6 @@ public enum ChallengePurpose: String, Codable, Sendable, Equatable {
   case addPasskey = "add_passkey"
   case recovery
   case authentication
-  case reauthentication
 }
 
 public enum SessionKind: String, Codable, Sendable, Equatable {

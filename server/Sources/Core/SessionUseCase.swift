@@ -31,7 +31,6 @@ extension AuthCore {
 
   public func revokeSession(id: UUID, context: AuthenticatedContext) async throws {
     guard context.session.kind == .normal else { throw AuthError.recoverySessionRestricted }
-    try requireReauthenticated(context)
     guard let target = try await store.session(id: id), target.userID == context.user.id else {
       throw AuthError.notFound
     }
@@ -43,24 +42,14 @@ extension AuthCore {
 
   public func revokeOtherSessions(context: AuthenticatedContext) async throws {
     guard context.session.kind == .normal else { throw AuthError.recoverySessionRestricted }
-    try requireReauthenticated(context)
     try await store.deleteSessions(userID: context.user.id, except: context.session.id)
     securityEvent(
       "session_revoked", metadata: ["user_id": "\(context.user.id.uuidString)", "scope": "others"])
   }
 
-  public func deleteUser(
-    email confirmationEmail: String, context: AuthenticatedContext, country: String? = nil
-  ) async throws {
+  public func deleteUser(context: AuthenticatedContext, country: String? = nil) async throws {
     guard context.session.kind == .normal else { throw AuthError.recoverySessionRestricted }
     try requireReauthenticated(context)
-    try requireNotRecentlyRecovered(context)
-    guard
-      SecurityUtils.normalizeEmail(confirmationEmail)
-        == SecurityUtils.normalizeEmail(context.user.email)
-    else {
-      throw AuthError.invalidRequest("メールアドレスが一致しません")
-    }
     try await store.deleteUser(userID: context.user.id)
     securityEvent("user_deleted", metadata: ["user_id": "\(context.user.id.uuidString)"])
     await mailQueue.enqueue(

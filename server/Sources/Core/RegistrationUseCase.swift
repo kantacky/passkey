@@ -177,7 +177,7 @@ extension AuthCore {
         }
       }
       context = authenticatedContext
-    case .authentication, .reauthentication:
+    case .authentication:
       throw AuthError.invalidChallenge
     }
 
@@ -214,8 +214,7 @@ extension AuthCore {
         createdAt: current,
         lastUsedAt: current
       )
-      let issued = makeSession(
-        userID: user.id, kind: .normal, deviceLabel: device, reauthenticated: true)
+      let issued = makeSession(userID: user.id, kind: .normal, deviceLabel: device)
       let write = try await store.createUserWithPasskeyAndSession(
         user: user,
         passkey: passkey,
@@ -253,8 +252,7 @@ extension AuthCore {
       var user = context.user
       user.recoveredAt = current
       let issued = makeSession(
-        userID: user.id, kind: .normal, fromRecovery: true, deviceLabel: device,
-        reauthenticated: true)
+        userID: user.id, kind: .normal, fromRecovery: true, deviceLabel: device)
       let write = try await store.completeRecovery(
         passkey: passkey,
         recoverySessionID: context.session.id,
