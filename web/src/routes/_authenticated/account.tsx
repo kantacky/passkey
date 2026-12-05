@@ -172,7 +172,7 @@ function DeleteAccountSection({
         <Input
           id="delete-email"
           type="email"
-          autoComplete="email"
+          autoComplete="off"
           value={confirmation}
           onChange={(event) => setConfirmation(event.currentTarget.value)}
           required

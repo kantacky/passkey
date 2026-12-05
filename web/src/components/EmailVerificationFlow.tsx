@@ -151,7 +151,7 @@ export function EmailVerificationFlow({
         <Input
           id={`${purpose}-email`}
           type="email"
-          autoComplete="email"
+          autoComplete={purpose === "email_change" ? "off" : "email"}
           required
           value={email}
           onChange={(event) => setEmail(event.currentTarget.value)}
