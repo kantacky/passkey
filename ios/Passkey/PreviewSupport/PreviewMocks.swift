@@ -105,6 +105,7 @@
                 transports: ["internal", "hybrid"],
                 backupEligible: true,
                 backupState: true,
+                alg: -7,
                 createdAt: .now.addingTimeInterval(-86_400 * 30),
                 lastUsedAt: .now.addingTimeInterval(-3_600)
             ),
@@ -119,6 +120,7 @@
                 transports: ["usb"],
                 backupEligible: false,
                 backupState: false,
+                alg: -7,
                 createdAt: .now.addingTimeInterval(-86_400 * 7),
                 lastUsedAt: nil
             ),

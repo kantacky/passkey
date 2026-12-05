@@ -24,6 +24,9 @@ struct PasskeyCard: View {
                     .foregroundStyle(.secondary)
                 }
             }
+            if let algorithmName = passkey.algorithmName {
+                LabeledContent("アルゴリズム", value: algorithmName)
+            }
             LabeledContent("作成日時", value: passkey.createdAt, format: .dateTime)
             if let lastUsedAt = passkey.lastUsedAt {
                 LabeledContent("最終使用", value: lastUsedAt, format: .dateTime)
