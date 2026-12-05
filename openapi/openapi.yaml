@@ -1,0 +1,766 @@
+openapi: 3.1.0
+info:
+  title: Passkey API
+  version: 1.0.0
+  description: |
+    パスキー認証サーバーの API。
+
+    認証情報の送り方はクライアントで異なる。
+    - Web: `__Host-session` / `__Host-flow` Cookie。状態を変えるリクエストには `Origin` が必須。
+    - iOS: `X-Client: ios` を付け、セッションは `Authorization: Bearer`、フローは `X-Flow-Secret` で送る。
+      セッショントークンとフローシークレットはレスポンスボディで受け取る。
+servers:
+  - url: https://passkey.kantacky.com/api/v1
+tags:
+  - name: EmailVerification
+  - name: Registration
+  - name: Authentication
+  - name: Session
+  - name: Me
+  - name: Passkey
+security:
+  - sessionCookie: []
+  - bearer: []
+paths:
+  /email-verifications:
+    post:
+      operationId: startEmailVerification
+      tags: [EmailVerification]
+      summary: メール確認を開始する
+      security:
+        - {}
+        - sessionCookie: []
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartEmailVerificationRequest"
+      responses:
+        "202":
+          description: 確認メールを送信した
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartEmailVerificationResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /email-verifications/{id}:
+    get:
+      operationId: getEmailVerification
+      tags: [EmailVerification]
+      summary: メール確認の状態を取得する
+      security:
+        - flowCookie: []
+        - flowSecret: []
+      parameters:
+        - $ref: "#/components/parameters/FlowID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowStatusResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /email-verifications/{id}/verify:
+    post:
+      operationId: verifyEmail
+      tags: [EmailVerification]
+      summary: メールのトークンまたはコードで確認する
+      security:
+        - flowCookie: []
+        - flowSecret: []
+      parameters:
+        - $ref: "#/components/parameters/FlowID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "200":
+          description: 確認した
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyEmailResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /registrations/options:
+    post:
+      operationId: getRegistrationOptions
+      tags: [Registration]
+      summary: パスキー登録のオプションを取得する
+      description: サインアップ時はフローシークレット、パスキー追加・回復時はセッションで認証する。
+      security:
+        - flowCookie: []
+        - flowSecret: []
+        - sessionCookie: []
+        - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationOptionsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /registrations:
+    post:
+      operationId: register
+      tags: [Registration]
+      summary: パスキーを登録する
+      security:
+        - flowCookie: []
+        - flowSecret: []
+        - sessionCookie: []
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistrationCredential"
+      responses:
+        "200":
+          description: 登録した
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /authentications/options:
+    post:
+      operationId: getAuthenticationOptions
+      tags: [Authentication]
+      summary: パスキー認証のオプションを取得する
+      security:
+        - {}
+        - sessionCookie: []
+        - bearer: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticationOptionsRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthenticationOptionsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /authentications:
+    post:
+      operationId: authenticate
+      tags: [Authentication]
+      summary: パスキーで認証する
+      security:
+        - {}
+        - sessionCookie: []
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticationCredential"
+      responses:
+        "200":
+          description: 認証した
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthenticationResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /sessions:
+    get:
+      operationId: listSessions
+      tags: [Session]
+      summary: セッション一覧を取得する
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /sessions/current:
+    delete:
+      operationId: signOut
+      tags: [Session]
+      summary: 現在のセッションからサインアウトする
+      responses:
+        "204":
+          description: サインアウトした
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetCookie"
+        default:
+          $ref: "#/components/responses/Error"
+  /sessions/{id}:
+    delete:
+      operationId: revokeSession
+      tags: [Session]
+      summary: セッションを無効にする
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: 無効にした
+        default:
+          $ref: "#/components/responses/Error"
+  /sessions/revoke-others:
+    post:
+      operationId: revokeOtherSessions
+      tags: [Session]
+      summary: 現在以外のセッションをすべて無効にする
+      responses:
+        "204":
+          description: 無効にした
+        default:
+          $ref: "#/components/responses/Error"
+  /me:
+    get:
+      operationId: getMe
+      tags: [Me]
+      summary: サインイン中のユーザーを取得する
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMe
+      tags: [Me]
+      summary: アカウントを削除する
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteMeRequest"
+      responses:
+        "204":
+          description: 削除した
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetCookie"
+        default:
+          $ref: "#/components/responses/Error"
+  /passkeys:
+    get:
+      operationId: listPasskeys
+      tags: [Passkey]
+      summary: パスキー一覧を取得する
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeysResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /passkeys/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: base64url エンコードしたクレデンシャル ID
+        schema:
+          type: string
+    patch:
+      operationId: renamePasskey
+      tags: [Passkey]
+      summary: パスキーの名前を変更する
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchPasskeyRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Passkey"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deletePasskey
+      tags: [Passkey]
+      summary: パスキーを削除する
+      responses:
+        "200":
+          description: 削除した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletePasskeyResponse"
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+    bearer:
+      type: http
+      scheme: bearer
+      description: iOS のセッショントークン
+    flowCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-flow
+    flowSecret:
+      type: apiKey
+      in: header
+      name: X-Flow-Secret
+      description: iOS のフローシークレット
+  parameters:
+    FlowID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  headers:
+    SetCookie:
+      description: Web クライアントにのみ返す
+      schema:
+        type: array
+        items:
+          type: string
+  responses:
+    Error:
+      description: エラー
+      headers:
+        Retry-After:
+          description: レート制限時に再試行できるまでの秒数
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    VerificationPurpose:
+      type: string
+      enum: [signup, recovery, email_change]
+    FlowStatus:
+      type: string
+      enum: [pending, verified, consumed, expired]
+    SessionKind:
+      type: string
+      enum: [normal, recovery]
+    StartEmailVerificationRequest:
+      type: object
+      required: [email, purpose]
+      properties:
+        email:
+          type: string
+        purpose:
+          $ref: "#/components/schemas/VerificationPurpose"
+    StartEmailVerificationResponse:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/FlowStatus"
+        secret:
+          type: string
+          description: iOS にのみ返すフローシークレット
+    FlowStatusResponse:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/FlowStatus"
+    VerifyEmailRequest:
+      type: object
+      description: token か code のどちらかを送る
+      properties:
+        token:
+          type: string
+        code:
+          type: string
+    VerifyEmailResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [verified]
+        kind:
+          $ref: "#/components/schemas/SessionKind"
+        token:
+          type: string
+          description: iOS にのみ返すセッショントークン
+        email:
+          type: string
+          description: メールアドレス変更時の新しいアドレス
+    RelyingParty:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    WebAuthnUser:
+      type: object
+      required: [id, name, displayName]
+      properties:
+        id:
+          type: string
+          description: base64url
+        name:
+          type: string
+        displayName:
+          type: string
+    PublicKeyCredentialParameters:
+      type: object
+      required: [type, alg]
+      properties:
+        type:
+          type: string
+        alg:
+          type: integer
+    CredentialDescriptor:
+      type: object
+      required: [type, id]
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+          description: base64url
+        transports:
+          type: array
+          items:
+            type: string
+    AuthenticatorSelection:
+      type: object
+      properties:
+        authenticatorAttachment:
+          type: string
+        residentKey:
+          type: string
+        requireResidentKey:
+          type: boolean
+        userVerification:
+          type: string
+    RegistrationOptionsResponse:
+      type: object
+      required: [challenge, rp, user, pubKeyCredParams, attestation, excludeCredentials]
+      properties:
+        challenge:
+          type: string
+          description: base64url
+        rp:
+          $ref: "#/components/schemas/RelyingParty"
+        user:
+          $ref: "#/components/schemas/WebAuthnUser"
+        pubKeyCredParams:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicKeyCredentialParameters"
+        timeout:
+          type: integer
+          description: ミリ秒
+        attestation:
+          type: string
+        authenticatorSelection:
+          $ref: "#/components/schemas/AuthenticatorSelection"
+        excludeCredentials:
+          type: array
+          items:
+            $ref: "#/components/schemas/CredentialDescriptor"
+    RegistrationCredential:
+      type: object
+      required: [id, type, rawId, response]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        rawId:
+          type: string
+          description: base64url
+        response:
+          type: object
+          required: [clientDataJSON, attestationObject]
+          properties:
+            clientDataJSON:
+              type: string
+              description: base64url
+            attestationObject:
+              type: string
+              description: base64url
+            transports:
+              type: array
+              items:
+                type: string
+        authenticatorAttachment:
+          type: [string, "null"]
+        clientExtensionResults:
+          $ref: "#/components/schemas/ClientExtensionResults"
+    ClientExtensionResults:
+      type: object
+      description: WebAuthn の拡張の結果。サーバーは使わない
+      additionalProperties: true
+    AuthenticationOptionsRequest:
+      type: object
+      properties:
+        reauth:
+          type: boolean
+    AuthenticationOptionsResponse:
+      type: object
+      required: [challenge, rpId]
+      properties:
+        challenge:
+          type: string
+          description: base64url
+        rpId:
+          type: string
+        allowCredentials:
+          type: array
+          items:
+            $ref: "#/components/schemas/CredentialDescriptor"
+        userVerification:
+          type: string
+        timeout:
+          type: integer
+          description: ミリ秒
+    AuthenticationCredential:
+      type: object
+      required: [id, type, rawId, response]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        rawId:
+          type: string
+          description: base64url
+        response:
+          type: object
+          required: [clientDataJSON, authenticatorData, signature]
+          properties:
+            clientDataJSON:
+              type: string
+              description: base64url
+            authenticatorData:
+              type: string
+              description: base64url
+            signature:
+              type: string
+              description: base64url
+            userHandle:
+              type: [string, "null"]
+              description: base64url
+            attestationObject:
+              type: string
+              description: base64url
+        authenticatorAttachment:
+          type: [string, "null"]
+        clientExtensionResults:
+          $ref: "#/components/schemas/ClientExtensionResults"
+    User:
+      type: object
+      required: [id, email, userHandle]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        userHandle:
+          type: string
+          description: base64url
+    Passkey:
+      type: object
+      required: [id, name, createdAt, backupEligible, backupState, alg, transports]
+      properties:
+        id:
+          type: string
+          description: base64url エンコードしたクレデンシャル ID
+        name:
+          type: string
+        customName:
+          type: string
+        providerName:
+          type: string
+        iconLight:
+          type: string
+        iconDark:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+        backupEligible:
+          type: boolean
+        backupState:
+          type: boolean
+        alg:
+          type: integer
+          description: COSE アルゴリズム識別子
+        transports:
+          type: array
+          items:
+            type: string
+        signCountAnomalyAt:
+          type: string
+          format: date-time
+    RegistrationResponse:
+      type: object
+      required: [user, passkey]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        passkey:
+          $ref: "#/components/schemas/Passkey"
+        token:
+          type: string
+          description: iOS にのみ返すセッショントークン
+    AuthenticationResponse:
+      type: object
+      required: [user, reauthenticated]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+          description: iOS にのみ返すセッショントークン
+        reauthenticated:
+          type: boolean
+    MeResponse:
+      type: object
+      required: [id, email, userHandle, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        userHandle:
+          type: string
+          description: base64url
+        kind:
+          $ref: "#/components/schemas/SessionKind"
+        recoveredAt:
+          type: string
+          format: date-time
+    SessionInfo:
+      type: object
+      required: [id, deviceLabel, createdAt, lastSeenAt, isCurrent]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deviceLabel:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: boolean
+    SessionsResponse:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionInfo"
+    PasskeysResponse:
+      type: object
+      required: [passkeys]
+      properties:
+        passkeys:
+          type: array
+          items:
+            $ref: "#/components/schemas/Passkey"
+    PatchPasskeyRequest:
+      type: object
+      description: name を省略または null にすると既定の名前に戻す
+      properties:
+        name:
+          type: [string, "null"]
+    DeletePasskeyResponse:
+      type: object
+      required: [allAcceptedCredentialIds]
+      properties:
+        allAcceptedCredentialIds:
+          type: array
+          items:
+            type: string
+    DeleteMeRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          description: 確認のため現在のメールアドレスを入力させる
