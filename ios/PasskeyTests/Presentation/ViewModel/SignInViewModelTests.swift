@@ -94,14 +94,45 @@ struct SignInViewModelTests {
         }
     }
 
-    @Test("表示すると AutoFill でパスキーの候補を出す")
-    func startsAutoFill() async {
+    @Test("初めて表示するとすぐにパスキーのダイアログを出す")
+    func presentsModalOnFirstAppear() async {
         let env = TestEnvironment()
+        stubSignIn(env)
+        let onSignedIn = CallCounter()
+        await env.run {
+            let viewModel = SignInViewModel(onSignedIn: { onSignedIn() })
+            viewModel.send(.onAppear)
+            await waitUntil { onSignedIn.count == 1 }
+            #expect(env.authenticator.assertionPresentations == [.modal])
+        }
+    }
+
+    @Test("自動で出たダイアログを閉じるとエラーを表示せず、AutoFill に切り替える")
+    func dismissesModalOnFirstAppear() async {
+        let env = TestEnvironment()
+        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
         env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
         await env.run {
             let viewModel = SignInViewModel(onSignedIn: {})
             viewModel.send(.onAppear)
-            await waitUntil { env.authenticator.assertionPresentations == [.autoFill] }
+            await waitUntil { env.authenticator.assertionPresentations == [.modal, .autoFill] }
+            #expect(viewModel.errorMessage == nil)
+            viewModel.send(.onDisappear)
+        }
+    }
+
+    @Test("2 回目以降の表示では AutoFill でパスキーの候補を出す")
+    func startsAutoFill() async {
+        let env = TestEnvironment()
+        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
+        env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
+        await env.run {
+            let viewModel = SignInViewModel(onSignedIn: {})
+            viewModel.send(.onAppear)
+            await waitUntil { env.authenticator.assertionPresentations == [.modal, .autoFill] }
+            viewModel.send(.onDisappear)
+            viewModel.send(.onAppear)
+            await waitUntil { env.authenticator.assertionPresentations == [.modal, .autoFill, .autoFill] }
             viewModel.send(.onDisappear)
         }
     }
@@ -109,6 +140,7 @@ struct SignInViewModelTests {
     @Test("AutoFill の候補からパスキーを選ぶとサインインが完了する")
     func autoFillSignIn() async {
         let env = TestEnvironment()
+        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
         env.authenticator.setAutoFillAssertionOutcome(.succeed)
         stubSignIn(env)
         let onSignedIn = CallCounter()
@@ -123,17 +155,18 @@ struct SignInViewModelTests {
     @Test("チャレンジが失効する 240 秒ごとに AutoFill のリクエストを取り直す")
     func refreshesAutoFill() async {
         let env = TestEnvironment()
+        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
         env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
         await env.run {
             let viewModel = SignInViewModel(onSignedIn: {})
             viewModel.send(.onAppear)
-            await waitUntil { env.authenticator.assertionPresentations.count == 1 }
+            await waitUntil { env.authenticator.assertionPresentations.count == 2 }
 
             await env.clock.advance(by: .seconds(239))
             #expect(env.authenticator.cancelCount == 0)
 
             await env.clock.advance(by: .seconds(1))
-            await waitUntil { env.authenticator.assertionPresentations.count == 2 }
+            await waitUntil { env.authenticator.assertionPresentations.count == 3 }
             #expect(env.authenticator.cancelCount == 1)
             viewModel.send(.onDisappear)
         }
@@ -142,16 +175,17 @@ struct SignInViewModelTests {
     @Test("画面を離れると表示中のパスキーのリクエストを取り消す")
     func stopsAutoFill() async {
         let env = TestEnvironment()
+        env.authenticator.setModalAssertionOutcome(.fail(PasskeyAuthorizationError.cancelled))
         env.server.stub("POST", "/authentications/options", json: Fixture.authenticationOptions)
         await env.run {
             let viewModel = SignInViewModel(onSignedIn: {})
             viewModel.send(.onAppear)
-            await waitUntil { env.authenticator.assertionPresentations.count == 1 }
+            await waitUntil { env.authenticator.assertionPresentations.count == 2 }
             viewModel.send(.onDisappear)
             await waitUntil { env.authenticator.cancelCount == 1 }
 
             await env.clock.advance(by: .seconds(240))
-            #expect(env.authenticator.assertionPresentations.count == 1)
+            #expect(env.authenticator.assertionPresentations.count == 2)
         }
     }
 }

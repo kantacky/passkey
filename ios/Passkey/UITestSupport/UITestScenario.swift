@@ -47,8 +47,11 @@
 
     nonisolated extension PasskeyAuthorizationGateway {
         /// 利用者がすぐにパスキーを選ぶ (または取り消す) 認証器
+        ///
+        /// サインイン画面を開いたときに自動で出るダイアログは、利用者が閉じたものとして扱う
         static func uiTest(cancels: Bool) -> PasskeyAuthorizationGateway {
-            PasskeyAuthorizationGateway(
+            let hasDismissedInitialModal = LockIsolated(false)
+            return PasskeyAuthorizationGateway(
                 createPasskey: { _ in
                     if cancels { throw PasskeyAuthorizationError.cancelled }
                     let id = Data(UUID().uuidString.utf8).base64URLEncodedString
@@ -62,7 +65,11 @@
                     if presentation == .autoFill {
                         while true { try await Task.sleep(for: .seconds(3600)) }
                     }
-                    if cancels { throw PasskeyAuthorizationError.cancelled }
+                    let isInitialModal = hasDismissedInitialModal.withValue { dismissed in
+                        defer { dismissed = true }
+                        return !dismissed
+                    }
+                    if isInitialModal || cancels { throw PasskeyAuthorizationError.cancelled }
                     return AssertionFinishRequest(
                         id: "ui-test", rawId: "ui-test", type: "public-key",
                         response: AssertionResponsePayload(

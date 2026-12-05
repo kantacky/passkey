@@ -25,6 +25,8 @@ final class SignInViewModel {
     @ObservationIgnored
     private var autoFillTask: Task<Void, Never>?
     @ObservationIgnored
+    private var hasPresentedOnAppear = false
+    @ObservationIgnored
     private let onSignedIn: () -> Void
 
     init(onSignedIn: @escaping () -> Void) {
@@ -34,7 +36,13 @@ final class SignInViewModel {
     func send(_ action: Action) {
         switch action {
         case .onAppear:
-            startAutoFill()
+            // 初めて表示したときはすぐにパスキーのダイアログを出す
+            if hasPresentedOnAppear {
+                startAutoFill()
+            } else {
+                hasPresentedOnAppear = true
+                Task { await signInWithModal() }
+            }
         case .onDisappear:
             stopAutoFill()
         case .signInButtonTapped:
