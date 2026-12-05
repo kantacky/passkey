@@ -1,5 +1,5 @@
 {
-  "originHash" : "29549ed8d68e07fa40af3e2e88f07f17a19cb7303ab083e960e4a929931e4e50",
+  "originHash" : "cce77a1f7dcc1649264f2b13fd3822d79891d3e36993a695358fd12988455bcc",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -159,8 +159,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-extras.git",
       "state" : {
-        "revision" : "4858e3120f71175373f835181b437116021c4c6e",
-        "version" : "1.35.3"
+        "revision" : "4534b6f4cbe78fb0948613f9c141c7f2542e5664",
+        "version" : "1.35.4"
       }
     },
     {
@@ -227,12 +227,12 @@
       }
     },
     {
-      "identity" : "webauthn-swift",
+      "identity" : "swift-webauthn",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swift-server/webauthn-swift.git",
+      "location" : "https://github.com/kantacky/swift-webauthn.git",
       "state" : {
-        "revision" : "cc30f39fa2c5e9dafcabc957c5a5ed6dcecf40bd",
-        "version" : "1.0.0-beta.4"
+        "branch" : "kantacky/support-eddsa",
+        "revision" : "b26a77fe9c5dcecb52d789fa9bd759d5afdc631f"
       }
     }
   ],
