@@ -11,8 +11,8 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .unauthenticated:
                 NavigationStack {
-                    SignInView(
-                        model: SignInViewModel(
+                    SignInScreen(
+                        model: SignInScreenModel(
                             api: model.api,
                             passkeyService: model.passkeyService,
                             signalService: model.signalService,
@@ -23,8 +23,8 @@ struct RootView: View {
                 }
             case .authenticated(let user):
                 if user.kind == .recovery {
-                    RecoveryCreatePasskeyView(
-                        model: RecoveryCreatePasskeyViewModel(
+                    RecoveryCreatePasskeyScreen(
+                        model: RecoveryCreatePasskeyScreenModel(
                             api: model.api,
                             passkeyService: model.passkeyService,
                             sessionStore: model.sessionStore

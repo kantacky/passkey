@@ -91,7 +91,7 @@
               "kind": "group",
               "path": "Account",
               "children": [
-                { "path": "AccountView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "AccountScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "AccountViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
             },             {
@@ -100,30 +100,30 @@
               "children": [
                 { "path": "PasskeyCard.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "PasskeyIcon.swift", "target-membership": [ "Passkey/compile-sources" ] },
-                { "path": "PasskeysView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "PasskeysScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "PasskeysViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
             },             {
               "kind": "group",
               "path": "Recovery",
               "children": [
-                { "path": "RecoveryCreatePasskeyView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "RecoveryCreatePasskeyScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "RecoveryCreatePasskeyViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
-                { "path": "RecoveryView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "RecoveryScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "RecoveryViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
             },             {
               "kind": "group",
               "path": "Sessions",
               "children": [
-                { "path": "SessionsView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SessionsScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SessionsViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
             },             {
               "kind": "group",
               "path": "SignIn",
               "children": [
-                { "path": "SignInView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SignInScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SignInViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
             },             {
@@ -132,7 +132,7 @@
               "children": [
                 { "path": "SignUpCreatePasskeyStepView.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SignUpEmailStepView.swift", "target-membership": [ "Passkey/compile-sources" ] },
-                { "path": "SignUpView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SignUpScreen.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SignUpVerifyStepView.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SignUpViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],

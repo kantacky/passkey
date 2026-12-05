@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-struct PasskeysView: View {
+struct PasskeysScreen: View {
     @State var model: PasskeysViewModel
 
     init(model: PasskeysViewModel) {
@@ -119,14 +119,14 @@ struct PasskeysView: View {
 }
 
 #Preview("一覧") {
-    PasskeysView(
+    PasskeysScreen(
         model: PasskeysViewModel(
             api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
             signalService: PreviewCredentialSignalService(), sessionStore: PreviewSessionStore()))
 }
 
 #Preview("空") {
-    PasskeysView(
+    PasskeysScreen(
         model: PasskeysViewModel(
             api: PreviewAPIClient(passkeys: []), passkeyService: PreviewPasskeyService(),
             signalService: PreviewCredentialSignalService(), sessionStore: PreviewSessionStore())

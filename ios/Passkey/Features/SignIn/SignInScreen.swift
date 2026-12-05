@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-struct SignInView: View {
+struct SignInScreen: View {
     @State var model: SignInViewModel
     let onSignedIn: (SessionResponse) async -> Void
 
@@ -39,7 +39,7 @@ struct SignInView: View {
 
             HStack(spacing: 12) {
                 NavigationLink("サインアップ") {
-                    SignUpView(
+                    SignUpScreen(
                         model: SignUpViewModel(
                             api: model.api,
                             passkeyService: model.passkeyService,
@@ -49,7 +49,7 @@ struct SignInView: View {
                     )
                 }
                 NavigationLink("アカウントを回復") {
-                    RecoveryView(
+                    RecoveryScreen(
                         model: RecoveryViewModel(
                             api: model.api,
                             sessionStore: model.sessionStore
@@ -76,7 +76,7 @@ struct SignInView: View {
 
 #Preview {
     NavigationStack {
-        SignInView(
+        SignInScreen(
             model: SignInViewModel(
                 api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
                 signalService: PreviewCredentialSignalService(), sessionStore: PreviewSessionStore()

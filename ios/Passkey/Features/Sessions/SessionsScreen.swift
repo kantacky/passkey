@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-struct SessionsView: View {
+struct SessionsScreen: View {
     @State var model: SessionsViewModel
 
     init(model: SessionsViewModel) {
@@ -73,7 +73,7 @@ struct SessionsView: View {
 }
 
 #Preview {
-    SessionsView(
+    SessionsScreen(
         model: SessionsViewModel(
             api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
             sessionStore: PreviewSessionStore()))

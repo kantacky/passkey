@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-struct SignUpView: View {
+struct SignUpScreen: View {
     @State var model: SignUpViewModel
     let onSignedIn: (SessionResponse) async -> Void
 
@@ -30,7 +30,7 @@ struct SignUpView: View {
 
 #Preview {
     NavigationStack {
-        SignUpView(
+        SignUpScreen(
             model: SignUpViewModel(
                 api: PreviewAPIClient(),
                 passkeyService: PreviewPasskeyService(),

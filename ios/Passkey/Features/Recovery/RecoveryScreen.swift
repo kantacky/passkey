@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-struct RecoveryView: View {
+struct RecoveryScreen: View {
     @State var model: RecoveryViewModel
     let onRecoverySession: (SessionResponse) async -> Void
 
@@ -67,7 +67,7 @@ struct RecoveryView: View {
 
 #Preview {
     NavigationStack {
-        RecoveryView(
+        RecoveryScreen(
             model: RecoveryViewModel(api: PreviewAPIClient(), sessionStore: PreviewSessionStore()),
             onRecoverySession: { _ in })
     }

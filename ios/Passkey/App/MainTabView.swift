@@ -6,7 +6,7 @@ struct MainTabView: View {
 
     var body: some View {
         TabView {
-            PasskeysView(
+            PasskeysScreen(
                 model: PasskeysViewModel(
                     api: model.api,
                     passkeyService: model.passkeyService,
@@ -16,7 +16,7 @@ struct MainTabView: View {
             )
             .tabItem { Label("パスキー", systemImage: "key.fill") }
 
-            SessionsView(
+            SessionsScreen(
                 model: SessionsViewModel(
                     api: model.api,
                     passkeyService: model.passkeyService,
@@ -25,7 +25,7 @@ struct MainTabView: View {
             )
             .tabItem { Label("セッション", systemImage: "laptopcomputer.and.iphone") }
 
-            AccountView(
+            AccountScreen(
                 model: AccountViewModel(
                     api: model.api,
                     passkeyService: model.passkeyService,

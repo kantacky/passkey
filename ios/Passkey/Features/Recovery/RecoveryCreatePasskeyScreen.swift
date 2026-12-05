@@ -1,12 +1,12 @@
 import AuthenticationServices
 import SwiftUI
 
-struct RecoveryCreatePasskeyView: View {
-    @State var model: RecoveryCreatePasskeyViewModel
+struct RecoveryCreatePasskeyScreen: View {
+    @State var model: RecoveryCreatePasskeyScreenModel
     let onCompleted: (SessionResponse) async -> Void
 
     init(
-        model: RecoveryCreatePasskeyViewModel,
+        model: RecoveryCreatePasskeyScreenModel,
         onCompleted: @escaping (SessionResponse) async -> Void
     ) {
         _model = State(initialValue: model)
@@ -62,8 +62,8 @@ struct RecoveryCreatePasskeyView: View {
 }
 
 #Preview {
-    RecoveryCreatePasskeyView(
-        model: RecoveryCreatePasskeyViewModel(
+    RecoveryCreatePasskeyScreen(
+        model: RecoveryCreatePasskeyScreenModel(
             api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
             sessionStore: PreviewSessionStore()),
         onCompleted: { _ in }

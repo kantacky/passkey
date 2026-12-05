@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-struct AccountView: View {
+struct AccountScreen: View {
     @State var model: AccountViewModel
     let currentEmail: String
     let onSignOut: () async -> Void
@@ -105,7 +105,7 @@ struct AccountView: View {
 
 #Preview {
     NavigationStack {
-        AccountView(
+        AccountScreen(
             model: AccountViewModel(
                 api: PreviewAPIClient(), passkeyService: PreviewPasskeyService(),
                 signalService: PreviewCredentialSignalService(),
