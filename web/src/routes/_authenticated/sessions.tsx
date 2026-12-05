@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
@@ -8,11 +8,7 @@ import {
   Page,
   StatusMessage,
 } from "../../components/Feedback";
-import {
-  ReauthenticationPrompt,
-  useReauthenticatedAction,
-} from "../../components/Reauthentication";
-import type { SessionInfo } from "../../lib/api";
+import { isApiError, type SessionInfo } from "../../lib/api";
 import { queryClient } from "../../lib/queryClient";
 import {
   revokeOtherSessions,
@@ -29,16 +25,26 @@ type RevokeRequest = { type: "one"; session: SessionInfo } | { type: "others" };
 function SessionsPage() {
   const sessions = useQuery(sessionsQueryOptions);
   const [message, setMessage] = useState("");
-  const action = useReauthenticatedAction<RevokeRequest, void>(
-    async (request) => {
+  const [error, setError] = useState("");
+  const revoke = useMutation({
+    mutationFn: async (request: RevokeRequest) => {
       if (request.type === "one") await revokeSession(request.session.id);
       else await revokeOtherSessions();
     },
-    async () => {
+    onSuccess: async () => {
+      setError("");
       setMessage("セッションを失効しました。");
       await queryClient.invalidateQueries({ queryKey: ["sessions"] });
     },
-  );
+    onError: (cause) => {
+      setMessage("");
+      setError(
+        isApiError(cause)
+          ? cause.message
+          : "セッションを失効できませんでした。",
+      );
+    },
+  });
 
   return (
     <Page
@@ -81,8 +87,8 @@ function SessionsPage() {
                     <Button
                       type="button"
                       variant="destructive"
-                      onClick={() => action.perform({ type: "one", session })}
-                      disabled={action.busy}
+                      onClick={() => revoke.mutate({ type: "one", session })}
+                      disabled={revoke.isPending}
                     >
                       このセッションを失効
                     </Button>
@@ -99,23 +105,15 @@ function SessionsPage() {
             <Button
               type="button"
               variant="destructive"
-              onClick={() => action.perform({ type: "others" })}
-              disabled={action.busy || sessions.data.length <= 1}
+              onClick={() => revoke.mutate({ type: "others" })}
+              disabled={revoke.isPending || sessions.data.length <= 1}
             >
               他のセッションをすべてサインアウト
             </Button>
           </section>
         </>
       ) : null}
-      <ReauthenticationPrompt
-        visible={action.needsReauthentication}
-        busy={action.busy}
-        error={action.error}
-        onReauthenticate={() => void action.reauthenticateAndRetry()}
-      />
-      {!action.needsReauthentication ? (
-        <ErrorMessage>{action.error}</ErrorMessage>
-      ) : null}
+      <ErrorMessage>{error}</ErrorMessage>
     </Page>
   );
 }

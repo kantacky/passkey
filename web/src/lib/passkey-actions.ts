@@ -9,9 +9,7 @@ export async function registerPasskey(): Promise<unknown> {
 }
 
 export async function authenticateWithPasskey(): Promise<unknown> {
-  const options = await unwrap(
-    client.POST("/authentications/options", { body: {} }),
-  );
+  const options = await unwrap(client.POST("/authentications/options"));
   const assertion = await getPasskey(options);
   try {
     return await unwrap(client.POST("/authentications", { body: assertion }));
@@ -32,14 +30,6 @@ export async function authenticateWithPasskey(): Promise<unknown> {
     }
     throw error;
   }
-}
-
-export async function reauthenticate(): Promise<void> {
-  const options = await unwrap(
-    client.POST("/authentications/options", { body: { reauth: true } }),
-  );
-  const assertion = await getPasskey(options);
-  await unwrap(client.POST("/authentications", { body: assertion }));
 }
 
 export type { JsonCredential };

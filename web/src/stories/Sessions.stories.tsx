@@ -50,29 +50,6 @@ export const Revoked: Story = {
   },
 };
 
-export const RevokeRequiresReauthentication: Story = {
-  parameters: api(
-    { body: { sessions: allSessions } },
-    {
-      "POST /sessions/revoke-others": apiError(
-        403,
-        "reauthentication_required",
-      ),
-    },
-  ),
-  play: async ({ canvas }) => {
-    const buttons = await canvas.findAllByRole("button", {
-      name: "他のセッションをすべてサインアウト",
-    });
-    await userEvent.click(buttons[buttons.length - 1]);
-    await expect(
-      await canvas.findByRole("heading", {
-        name: "続行するには再認証が必要です",
-      }),
-    ).toBeVisible();
-  },
-};
-
 export const RevokeFailed: Story = {
   parameters: api(
     { body: { sessions: allSessions } },

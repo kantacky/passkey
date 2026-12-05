@@ -2,8 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { EmailVerificationFlow } from "../../components/EmailVerificationFlow";
 import {
   ErrorMessage,
@@ -12,20 +10,16 @@ import {
   StatusMessage,
 } from "../../components/Feedback";
 import {
+  EmailReauthentication,
   ReauthenticationPrompt,
   useReauthenticatedAction,
 } from "../../components/Reauthentication";
-import { client, isApiError, unwrap } from "../../lib/api";
-import { reauthenticate } from "../../lib/passkey-actions";
+import { client, unwrap } from "../../lib/api";
 import { queryClient } from "../../lib/queryClient";
 import {
   signalAllAcceptedCredentials,
   signalCurrentUserDetails,
 } from "../../lib/signal";
-import {
-  classifyWebAuthnError,
-  webAuthnErrorMessage,
-} from "../../lib/webauthn";
 import { meQueryOptions } from "../../queries/me";
 
 export const Route = createFileRoute("/_authenticated/account")({
@@ -47,10 +41,7 @@ function AccountPage() {
         />
       ) : null}
       {me.data ? (
-        <DeleteAccountSection
-          userHandle={me.data.userHandle}
-          email={me.data.email}
-        />
+        <DeleteAccountSection userHandle={me.data.userHandle} />
       ) : null}
       {me.isPending ? <Loading /> : null}
       {me.isError ? (
@@ -67,46 +58,31 @@ function EmailChangeSection({
   userHandle: string;
   currentEmail: string;
 }) {
-  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState<"idle" | "reauthenticating" | "ready">(
+    "idle",
+  );
   const [complete, setComplete] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const begin = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await reauthenticate();
-      setReady(true);
-    } catch (cause) {
-      if (isApiError(cause)) setError(cause.message);
-      else {
-        const classified = webAuthnErrorMessage(
-          classifyWebAuthnError(cause),
-          "get",
-        );
-        setError(`${classified.title}。${classified.description}`);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <section aria-labelledby="email-change-heading">
       <h2 id="email-change-heading">メールアドレス変更</h2>
       <p>現在のメールアドレス: {currentEmail}</p>
       <p>
-        新しいメールアドレスの所有確認が完了すると変更されます。新旧両方のメールアドレスに通知が送信されます。
+        現在のメールアドレスで本人確認をしてから、新しいメールアドレスの所有確認が完了すると変更されます。新旧両方のメールアドレスに通知が送信されます。
       </p>
-      <ErrorMessage>{error}</ErrorMessage>
       <StatusMessage>{complete}</StatusMessage>
-      {!ready && !complete ? (
-        <Button type="button" onClick={() => void begin()} loading={busy}>
-          再認証して変更を始める
+      {step === "idle" && !complete ? (
+        <Button type="button" onClick={() => setStep("reauthenticating")}>
+          本人確認して変更を始める
         </Button>
       ) : null}
-      {ready && !complete ? (
+      {step === "reauthenticating" && !complete ? (
+        <EmailReauthentication
+          description={`変更を始める前に、現在のメールアドレス ${currentEmail} に確認コードを送信して本人確認を行います。`}
+          onVerified={() => setStep("ready")}
+        />
+      ) : null}
+      {step === "ready" && !complete ? (
         <EmailVerificationFlow
           purpose="email_change"
           title="新しいメールアドレスを入力"
@@ -115,7 +91,7 @@ function EmailChangeSection({
           onVerified={async (_flowId, email) => {
             const signalled = await signalCurrentUserDetails(userHandle, email);
             await queryClient.invalidateQueries({ queryKey: ["me"] });
-            setReady(false);
+            setStep("idle");
             setComplete(
               signalled
                 ? "メールアドレスを変更しました。パスワード管理に表示される情報も更新しました。"
@@ -128,19 +104,11 @@ function EmailChangeSection({
   );
 }
 
-function DeleteAccountSection({
-  userHandle,
-  email,
-}: {
-  userHandle: string;
-  email: string;
-}) {
+function DeleteAccountSection({ userHandle }: { userHandle: string }) {
   const navigate = useNavigate();
-  const [confirmation, setConfirmation] = useState("");
-  const [formError, setFormError] = useState("");
-  const action = useReauthenticatedAction<string, void>(
-    async (value) => {
-      await unwrap(client.DELETE("/me", { body: { email: value } }));
+  const action = useReauthenticatedAction<null, void>(
+    async () => {
+      await unwrap(client.DELETE("/me"));
     },
     async () => {
       await signalAllAcceptedCredentials(userHandle, []);
@@ -149,44 +117,25 @@ function DeleteAccountSection({
     },
   );
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (confirmation.trim().toLowerCase() !== email.toLowerCase()) {
-      setFormError(
-        "確認のため、現在のメールアドレスを正確に入力してください。",
-      );
-      return;
-    }
-    setFormError("");
-    action.perform(confirmation.trim());
-  };
-
   return (
     <section aria-labelledby="delete-account-heading">
       <h2 id="delete-account-heading">アカウント削除</h2>
       <p>
-        アカウント、パスキー、セッション、確認用のデータをすべて削除します。この操作は取り消せません。
+        アカウント、パスキー、セッション、確認用のデータをすべて削除します。この操作は取り消せません。削除の前にメールアドレスで本人確認を行います。
       </p>
-      <form onSubmit={submit}>
-        <Label htmlFor="delete-email">確認のためメールアドレスを再入力</Label>
-        <Input
-          id="delete-email"
-          type="email"
-          autoComplete="off"
-          value={confirmation}
-          onChange={(event) => setConfirmation(event.currentTarget.value)}
-          required
-        />
-        <ErrorMessage>{formError || action.error}</ErrorMessage>
-        <Button type="submit" variant="destructive" loading={action.busy}>
-          アカウントを削除
-        </Button>
-      </form>
+      <ErrorMessage>{action.error}</ErrorMessage>
+      <Button
+        type="button"
+        variant="destructive"
+        onClick={() => action.perform(null)}
+        loading={action.busy}
+        disabled={action.needsReauthentication}
+      >
+        アカウントを削除
+      </Button>
       <ReauthenticationPrompt
         visible={action.needsReauthentication}
-        busy={action.busy}
-        error={action.error}
-        onReauthenticate={() => void action.reauthenticateAndRetry()}
+        onVerified={action.retryAfterReauthentication}
       />
     </section>
   );

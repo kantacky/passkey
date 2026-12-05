@@ -58,6 +58,10 @@ export function VerifyToken({
         } else if (response.kind === "normal" && response.email) {
           setMessage("メールアドレスを変更しました。");
           window.setTimeout(() => void navigate({ to: "/account" }), 800);
+        } else if (response.kind === "normal") {
+          setMessage(
+            "本人確認が完了しました。操作を始めた画面に戻ると、そのまま続けられます。",
+          );
         } else {
           setMessage(
             "メールアドレスを確認しました。登録を始めた画面に戻ると、パスキーの作成に進めます。",

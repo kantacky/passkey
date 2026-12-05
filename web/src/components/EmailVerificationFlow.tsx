@@ -11,20 +11,26 @@ import {
 } from "../lib/api";
 import { ErrorMessage, StatusMessage } from "./Feedback";
 
+/**
+ * `fixedEmail` を渡すとメールアドレスの入力欄を出さない（本人確認で現在のアドレスに送る場合）。
+ * `reauthentication` ではサーバーが現在のアドレスを使うため、リクエストに email を含めない。
+ */
 export function EmailVerificationFlow({
   purpose,
   onVerified,
   title,
   description,
   submitLabel,
+  fixedEmail,
 }: {
   purpose: VerificationPurpose;
   onVerified: (flowId: string, email: string) => void;
   title: string;
   description: string;
   submitLabel: string;
+  fixedEmail?: string;
 }) {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(fixedEmail ?? "");
   const [code, setCode] = useState("");
   const [flowId, setFlowId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -36,7 +42,10 @@ export function EmailVerificationFlow({
     mutationFn: async (value: string) => {
       return unwrap(
         client.POST("/email-verifications", {
-          body: { email: value, purpose },
+          body:
+            purpose === "reauthentication"
+              ? { purpose }
+              : { email: value, purpose },
         }),
       );
     },
@@ -80,7 +89,7 @@ export function EmailVerificationFlow({
         );
       } else if (isApiError(cause, "device_mismatch")) {
         setError(
-          "このリンクまたはコードは、登録を始めた画面で使う必要があります。メールに記載の 6 桁コードを、登録を始めた画面で入力してください。",
+          "このリンクまたはコードは、操作を始めた画面で使う必要があります。メールに記載の 6 桁コードを、操作を始めた画面で入力してください。",
         );
       } else if (isApiError(cause, "flow_expired")) {
         setError("時間切れです。コードを再送して最初からやり直してください。");
@@ -145,17 +154,21 @@ export function EmailVerificationFlow({
   if (!flowId) {
     return (
       <form onSubmit={start} noValidate={false}>
-        <h2>{title}</h2>
+        {title ? <h2>{title}</h2> : null}
         <p>{description}</p>
-        <Label htmlFor={`${purpose}-email`}>メールアドレス</Label>
-        <Input
-          id={`${purpose}-email`}
-          type="email"
-          autoComplete={purpose === "email_change" ? "off" : "email"}
-          required
-          value={email}
-          onChange={(event) => setEmail(event.currentTarget.value)}
-        />
+        {fixedEmail === undefined ? (
+          <>
+            <Label htmlFor={`${purpose}-email`}>メールアドレス</Label>
+            <Input
+              id={`${purpose}-email`}
+              type="email"
+              autoComplete={purpose === "email_change" ? "off" : "email"}
+              required
+              value={email}
+              onChange={(event) => setEmail(event.currentTarget.value)}
+            />
+          </>
+        ) : null}
         <ErrorMessage>{error}</ErrorMessage>
         <StatusMessage>{status}</StatusMessage>
         <Button type="submit" loading={startMutation.isPending}>

@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
 import { AppAt } from "./AppAt";
 import {
-  me,
   securityKeyPasskey,
   signedIn,
   syncablePasskey,
@@ -39,31 +38,6 @@ export const SinglePasskey: Story = {
 /** 同期済み・同期可能・端末限定のパスキーを並べる */
 export const MultiplePasskeys: Story = {
   parameters: api({ body: { passkeys: allPasskeys } }),
-};
-
-export const RecentlyRecovered: Story = {
-  parameters: {
-    api: {
-      ...signedIn,
-      "GET /me": {
-        body: {
-          ...me,
-          recoveredAt: new Date(Date.now() - 3_600_000).toISOString(),
-        },
-      },
-      "GET /passkeys": { body: { passkeys: allPasskeys } },
-    },
-  },
-};
-
-export const RecoveredLongAgo: Story = {
-  parameters: {
-    api: {
-      ...signedIn,
-      "GET /me": { body: { ...me, recoveredAt: "2026-01-01T00:00:00Z" } },
-      "GET /passkeys": { body: { passkeys: allPasskeys } },
-    },
-  },
 };
 
 export const Renaming: Story = {
@@ -108,26 +82,6 @@ export const DeleteConfirmation: Story = {
   play: openDeleteConfirmation,
 };
 
-export const DeleteRequiresReauthentication: Story = {
-  parameters: api(
-    { body: { passkeys: allPasskeys } },
-    {
-      "DELETE /passkeys/passkey-1": apiError(403, "reauthentication_required"),
-    },
-  ),
-  play: async (context) => {
-    await openDeleteConfirmation(context);
-    await userEvent.click(
-      context.canvas.getByRole("button", { name: "パスキーを削除" }),
-    );
-    await expect(
-      await context.canvas.findByRole("heading", {
-        name: "続行するには再認証が必要です",
-      }),
-    ).toBeVisible();
-  },
-};
-
 export const Deleted: Story = {
   parameters: api(
     { body: { passkeys: allPasskeys } },
@@ -159,5 +113,10 @@ export const AddRequiresReauthentication: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: "パスキーを追加" }),
     );
+    await expect(
+      await canvas.findByRole("heading", {
+        name: "続行するには本人確認が必要です",
+      }),
+    ).toBeVisible();
   },
 };

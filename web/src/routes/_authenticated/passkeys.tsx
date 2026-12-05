@@ -33,7 +33,6 @@ export const Route = createFileRoute("/_authenticated/passkeys")({
 
 function PasskeysPage() {
   const passkeys = useQuery(passkeysQueryOptions);
-  const me = useQuery(meQueryOptions);
   const [completion, setCompletion] = useState("");
   const addAction = useReauthenticatedAction<null, unknown>(
     () => registerPasskey(),
@@ -58,7 +57,7 @@ function PasskeysPage() {
       <section aria-labelledby="add-passkey-heading">
         <h2 id="add-passkey-heading">パスキーを追加</h2>
         <p>
-          別の端末やセキュリティキーを使えるように、パスキーを追加できます。追加前に再認証が必要です。
+          別の端末やセキュリティキーを使えるように、パスキーを追加できます。追加前にメールアドレスで本人確認を行います。
         </p>
         <ErrorMessage>{addAction.error}</ErrorMessage>
         <Button
@@ -70,14 +69,11 @@ function PasskeysPage() {
         </Button>
         <ReauthenticationPrompt
           visible={addAction.needsReauthentication}
-          busy={addAction.busy}
-          error={addAction.error}
-          onReauthenticate={() => void addAction.reauthenticateAndRetry()}
+          onVerified={addAction.retryAfterReauthentication}
         />
       </section>
       <StatusMessage>{completion}</StatusMessage>
       {completion ? <RevokeOthersButton /> : null}
-      <RecoveryNotice recoveredAt={me.data?.recoveredAt ?? null} />
       {passkeys.isPending ? <Loading /> : null}
       {passkeys.isError ? (
         <ErrorMessage>パスキー一覧を読み込めませんでした。</ErrorMessage>
@@ -92,32 +88,6 @@ function PasskeysPage() {
   );
 }
 
-function RecoveryNotice({ recoveredAt }: { recoveredAt: string | null }) {
-  if (!recoveredAt) return null;
-  const until = new Date(new Date(recoveredAt).getTime() + 24 * 60 * 60 * 1000);
-  const restricted = until.getTime() > Date.now();
-  return (
-    <div
-      className="border-success/40 bg-card text-success space-y-1 rounded-lg border px-4 py-3 text-sm"
-      aria-live="polite"
-    >
-      <p>
-        アカウント回復が完了しました。紛失した端末のパスキーは削除してください。
-      </p>
-      {restricted ? (
-        <p>
-          以前のパスキーは{" "}
-          {new Intl.DateTimeFormat("ja-JP", {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(until)}{" "}
-          以降に削除できます。
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 function PasskeyList({
   passkeys,
   onChanged,
@@ -128,9 +98,15 @@ function PasskeyList({
   const [deleteTarget, setDeleteTarget] = useState<Passkey | null>(null);
   const [deleted, setDeleted] = useState(false);
   const [signalMessage, setSignalMessage] = useState("");
-  const deleteAction = useReauthenticatedAction<Passkey, string[]>(
-    (passkey) => deletePasskey(passkey.id),
-    async (allAcceptedCredentialIds) => {
+  const [deleteError, setDeleteError] = useState("");
+  const deleteAction = useMutation({
+    mutationFn: (passkey: Passkey) => deletePasskey(passkey.id),
+    onError: (cause) =>
+      setDeleteError(
+        isApiError(cause) ? cause.message : "パスキーを削除できませんでした。",
+      ),
+    onSuccess: async (allAcceptedCredentialIds) => {
+      setDeleteError("");
       const me = await queryClient.ensureQueryData(meQueryOptions);
       const signalled = await signalAllAcceptedCredentials(
         me.userHandle,
@@ -146,7 +122,7 @@ function PasskeyList({
       await queryClient.invalidateQueries({ queryKey: ["passkeys"] });
       onChanged();
     },
-  );
+  });
 
   return (
     <section aria-labelledby="passkey-list-heading">
@@ -189,30 +165,27 @@ function PasskeyList({
           <div className="border-destructive bg-card mt-2 rounded-xl border p-4 ring-3 ring-destructive/20">
             <strong>{displayName(deleteTarget)}</strong>
           </div>
-          <ErrorMessage>{deleteAction.error}</ErrorMessage>
+          <ErrorMessage>{deleteError}</ErrorMessage>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button
               type="button"
               variant="outline"
-              onClick={() => setDeleteTarget(null)}
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError("");
+              }}
             >
               キャンセル
             </Button>
             <Button
               type="button"
               variant="destructive"
-              onClick={() => deleteAction.perform(deleteTarget)}
-              loading={deleteAction.busy}
+              onClick={() => deleteAction.mutate(deleteTarget)}
+              loading={deleteAction.isPending}
             >
               パスキーを削除
             </Button>
           </div>
-          <ReauthenticationPrompt
-            visible={deleteAction.needsReauthentication}
-            busy={deleteAction.busy}
-            error={deleteAction.error}
-            onReauthenticate={() => void deleteAction.reauthenticateAndRetry()}
-          />
         </section>
       ) : null}
     </section>

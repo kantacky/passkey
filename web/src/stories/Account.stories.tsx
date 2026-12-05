@@ -16,19 +16,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-export const DeleteEmailMismatch: Story = {
-  play: async ({ canvas }) => {
-    await userEvent.type(
-      await canvas.findByLabelText("確認のためメールアドレスを再入力"),
-      "other@example.com",
-    );
-    await userEvent.click(
-      canvas.getByRole("button", { name: "アカウントを削除" }),
-    );
-    await expect(await canvas.findByRole("alert")).toBeVisible();
-  },
-};
-
 export const DeleteRequiresReauthentication: Story = {
   parameters: {
     api: {
@@ -37,17 +24,27 @@ export const DeleteRequiresReauthentication: Story = {
     },
   },
   play: async ({ canvas }) => {
-    await userEvent.type(
-      await canvas.findByLabelText("確認のためメールアドレスを再入力"),
-      "user@example.com",
-    );
     await userEvent.click(
-      canvas.getByRole("button", { name: "アカウントを削除" }),
+      await canvas.findByRole("button", { name: "アカウントを削除" }),
     );
     await expect(
       await canvas.findByRole("heading", {
-        name: "続行するには再認証が必要です",
+        name: "続行するには本人確認が必要です",
       }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "確認コードを送信" }),
+    ).toBeVisible();
+  },
+};
+
+export const EmailChangeStartsWithReauthentication: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "本人確認して変更を始める" }),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "確認コードを送信" }),
     ).toBeVisible();
   },
 };

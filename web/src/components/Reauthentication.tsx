@@ -1,11 +1,13 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Button } from "~/components/ui/button";
 import { isApiError } from "../lib/api";
-import { reauthenticate } from "../lib/passkey-actions";
-import { classifyWebAuthnError, webAuthnErrorMessage } from "../lib/webauthn";
-import { ErrorMessage, StatusMessage } from "./Feedback";
+import { meQueryOptions } from "../queries/me";
+import { EmailVerificationFlow } from "./EmailVerificationFlow";
 
+/**
+ * 本人確認（メール確認）が必要な操作を実行する。サーバーが `reauthentication_required` を返したら
+ * 本人確認を求め、確認後に同じ引数で再実行する。
+ */
 export function useReauthenticatedAction<TArgs, TResult>(
   action: (args: TArgs) => Promise<TResult>,
   onSuccess?: (result: TResult) => void | Promise<void>,
@@ -15,52 +17,41 @@ export function useReauthenticatedAction<TArgs, TResult>(
   const pendingRef = useRef<{ args: TArgs } | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async ({
-      args,
-      reauthenticateFirst,
-    }: {
-      args: TArgs;
-      reauthenticateFirst: boolean;
-    }) => {
-      if (reauthenticateFirst) await reauthenticate();
-      return action(args);
-    },
+    mutationFn: (args: TArgs) => action(args),
     onSuccess: (result) => {
       pendingRef.current = null;
       setNeedsReauthentication(false);
       setError("");
       void onSuccess?.(result);
     },
-    onError: (cause, variables) => {
-      if (
-        !variables.reauthenticateFirst &&
-        isApiError(cause, "reauthentication_required")
-      ) {
-        pendingRef.current = { args: variables.args };
+    onError: (cause, args) => {
+      if (isApiError(cause, "reauthentication_required")) {
+        pendingRef.current = { args };
         setNeedsReauthentication(true);
         setError("");
         return;
       }
-      setError(describeError(cause));
+      setError(isApiError(cause) ? cause.message : describeError(cause));
     },
   });
 
   const perform = (args: TArgs) => {
     setError("");
-    mutation.mutate({ args, reauthenticateFirst: false });
+    mutation.mutate(args);
   };
 
-  const reauthenticateAndRetry = () => {
+  const retryAfterReauthentication = () => {
     const pending = pendingRef.current;
     if (!pending) return;
+    setNeedsReauthentication(false);
     setError("");
-    mutation.mutate({ args: pending.args, reauthenticateFirst: true });
+    mutation.mutate(pending.args);
   };
 
   return {
     perform,
     needsReauthentication,
-    reauthenticateAndRetry,
+    retryAfterReauthentication,
     error,
     busy: mutation.isPending,
     setError,
@@ -68,21 +59,44 @@ export function useReauthenticatedAction<TArgs, TResult>(
 }
 
 function describeError(cause: unknown): string {
-  if (isApiError(cause)) return cause.message;
-  const classified = webAuthnErrorMessage(classifyWebAuthnError(cause), "get");
-  return `${classified.title}。${classified.description}`;
+  return cause instanceof Error && cause.message
+    ? cause.message
+    : "操作を完了できませんでした。もう一度お試しください。";
+}
+
+/** 現在のメールアドレスに確認コードを送り、本人確認する。 */
+export function EmailReauthentication({
+  onVerified,
+  title = "本人確認",
+  description,
+}: {
+  onVerified: () => void;
+  title?: string;
+  description?: string;
+}) {
+  const me = useQuery(meQueryOptions);
+  if (!me.data) return null;
+  return (
+    <EmailVerificationFlow
+      purpose="reauthentication"
+      fixedEmail={me.data.email}
+      title={title}
+      description={
+        description ??
+        `この操作はアカウントの安全に関わるため、${me.data.email} に確認コードを送信して本人確認を行います。`
+      }
+      submitLabel="確認コードを送信"
+      onVerified={() => onVerified()}
+    />
+  );
 }
 
 export function ReauthenticationPrompt({
   visible,
-  busy,
-  error,
-  onReauthenticate,
+  onVerified,
 }: {
   visible: boolean;
-  busy: boolean;
-  error: string;
-  onReauthenticate: () => void;
+  onVerified: () => void;
 }) {
   if (!visible) return null;
   return (
@@ -90,15 +104,8 @@ export function ReauthenticationPrompt({
       className="mt-6 space-y-3 border-t pt-4"
       aria-labelledby="reauthentication-heading"
     >
-      <h2 id="reauthentication-heading">続行するには再認証が必要です</h2>
-      <p>
-        この操作はアカウントの安全に関わるため、パスキーで本人確認を行います。
-      </p>
-      <ErrorMessage>{error}</ErrorMessage>
-      <StatusMessage>{busy ? "パスキーで確認しています…" : ""}</StatusMessage>
-      <Button type="button" onClick={onReauthenticate} loading={busy}>
-        パスキーで再認証
-      </Button>
+      <h2 id="reauthentication-heading">続行するには本人確認が必要です</h2>
+      <EmailReauthentication title="" onVerified={onVerified} />
     </section>
   );
 }
