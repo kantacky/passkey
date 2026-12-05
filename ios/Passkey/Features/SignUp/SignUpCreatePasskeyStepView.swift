@@ -17,9 +17,8 @@ struct SignUpCreatePasskeyStepView: View {
                     if model.isWorking { ProgressView() }
                     Text("パスキーを作成")
                 }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(model.isWorking)
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)

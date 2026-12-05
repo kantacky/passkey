@@ -45,7 +45,7 @@ struct RecoveryView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .textContentType(.emailAddress)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.filled)
             Button {
                 Task { await model.startButtonTapped() }
             } label: {
@@ -53,9 +53,8 @@ struct RecoveryView: View {
                     if model.isWorking { ProgressView() }
                     Text("回復メールを送信")
                 }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(model.isWorking || model.email.isEmpty)
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)

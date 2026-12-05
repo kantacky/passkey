@@ -10,11 +10,7 @@ struct SignUpEmailStepView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .textContentType(.emailAddress)
-                .padding()
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(.secondary.opacity(0.1))
-                )
+                .textFieldStyle(.filled)
             Button {
                 Task { await model.startButtonTapped() }
             } label: {
@@ -22,10 +18,8 @@ struct SignUpEmailStepView: View {
                     if model.isWorking { ProgressView() }
                     Label("確認メールを送信", systemImage: "paperplane.fill")
                 }
-                .padding(8)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonSizing(.flexible)
+            .buttonStyle(.primary)
             .disabled(model.isWorking || model.email.isEmpty)
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)

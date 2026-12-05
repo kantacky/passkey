@@ -28,9 +28,8 @@ struct RecoveryCreatePasskeyView: View {
                             if model.isWorking { ProgressView() }
                             Text("パスキーを作成")
                         }
-                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.primary)
                     .disabled(model.isWorking)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
@@ -48,7 +47,7 @@ struct RecoveryCreatePasskeyView: View {
                                 }
                             }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.primary)
                     }
                 }
                 if let errorMessage = model.errorMessage {

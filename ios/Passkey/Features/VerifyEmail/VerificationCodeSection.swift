@@ -27,7 +27,7 @@ struct VerificationCodeSection: View {
             TextField("6 桁コード", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.filled)
                 .font(.title3.monospacedDigit())
                 .accessibilityLabel("6 桁コード")
                 .focused($codeFieldIsFocused)
@@ -38,9 +38,8 @@ struct VerificationCodeSection: View {
                     if isWorking { ProgressView() }
                     Text("確認する")
                 }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.primary)
             .disabled(isWorking || code.count != 6)
             if let errorMessage {
                 Text(errorMessage)
