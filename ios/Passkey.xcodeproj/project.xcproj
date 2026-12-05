@@ -123,7 +123,10 @@
               "kind": "group",
               "path": "SignUp",
               "children": [
+                { "path": "SignUpCreatePasskeyStepView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SignUpEmailStepView.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SignUpView.swift", "target-membership": [ "Passkey/compile-sources" ] },
+                { "path": "SignUpVerifyStepView.swift", "target-membership": [ "Passkey/compile-sources" ] },
                 { "path": "SignUpViewModel.swift", "target-membership": [ "Passkey/compile-sources" ] },
               ],
             },             {
