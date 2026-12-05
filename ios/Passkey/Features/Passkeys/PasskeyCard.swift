@@ -14,9 +14,14 @@ struct PasskeyCard: View {
                 VStack(alignment: .leading) {
                     Text(passkey.name ?? defaultName)
                         .font(.headline)
-                    Text(passkey.providerName ?? "パスキー")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text(passkey.providerName ?? "パスキー")
+                        Text(
+                            passkey.backupState || passkey.backupEligible
+                                ? "同期可能" : "この端末またはセキュリティキーのみ")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             LabeledContent("作成日時", value: passkey.createdAt, format: .dateTime)
@@ -25,10 +30,6 @@ struct PasskeyCard: View {
             } else {
                 LabeledContent("最終使用", value: "未使用")
             }
-            LabeledContent(
-                "同期",
-                value: passkey.backupState || passkey.backupEligible
-                    ? "同期できます" : "この端末またはセキュリティキーのみ")
             HStack {
                 Button("名前を変更", action: renameTapped)
                 Spacer()
