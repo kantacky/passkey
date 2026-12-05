@@ -8,8 +8,8 @@
 
 ### 0.1 保証範囲
 
-- AAL2 を満たすのは **パスキーによるサインインと再認証** である。
-- サインアップとアカウント回復は Email 所有確認（out-of-band）に基づき、AAL2 の認証ではない。回復は登録時と同水準の本人確認として扱う（ASVS 6.4.4）。回復による乗っ取りの影響は §4.4 の通知と機密操作の制限で緩和する。
+- AAL2 を満たすのは **パスキーによるサインイン** である。機密操作の前の本人確認（§6.3）は現在の Email の所有確認で行う。
+- サインアップとアカウント回復は Email 所有確認（out-of-band）に基づき、AAL2 の認証ではない。回復は登録時と同水準の本人確認として扱う（ASVS 6.4.4）。回復による乗っ取りの影響は §4.4 の通知で緩和する。
 
 ### 0.2 ガイドラインからの意図的な逸脱
 
@@ -73,14 +73,14 @@ CI を導入する場合も mise（`jdx/mise-action`）と swiftly で揃える�
 | サインアップ | Email 入力 → 6 桁コード（またはマジックリンク）で所有確認 → パスキー作成 → サインイン完了 |
 | サインイン | パスキー（オートフィル / Conditional UI を第一、ボタンからのモーダルも提供） |
 | アカウント回復 | Email 入力 → 所有確認 → 新しいパスキー作成を必須とした上でサインイン |
-| パスキー追加 | 再認証 → パスキー作成 |
+| パスキー追加 | 本人確認（Email）→ パスキー作成 |
 | パスキー一覧 | カード表示: 名前、提供元アイコン、作成日時、最終使用日時、同期可否 |
 | パスキー名変更 | 任意（1〜64 文字）。未設定時の表示名は §7.2 |
-| パスキー削除 | 再認証 → 確認 → 削除 → Signal API 通知。最後の 1 件は削除不可（§0.2） |
+| パスキー削除 | 確認 → 削除 → Signal API 通知。最後の 1 件は削除不可（§0.2） |
 | サインアウト | 現在のセッションを失効 |
-| セッション管理 | サインイン中のセッション（端末・最終アクセス）一覧、個別失効、他のセッションをすべてサインアウト（いずれも再認証が必要） |
-| Email 変更 | 再認証 → 新しい Email の所有確認 → 変更 → 新旧の Email に通知 → Signal API で表示名を更新 |
-| ユーザー削除 | 再認証 → 確認（Email 再入力）→ 全データ削除 → Signal API 通知 |
+| セッション管理 | サインイン中のセッション（端末・最終アクセス）一覧、個別失効、他のセッションをすべてサインアウト（追加の本人確認は不要） |
+| Email 変更 | 本人確認（Email）→ 新しい Email の所有確認 → 変更 → 新旧の Email に通知 → Signal API で表示名を更新 |
+| ユーザー削除 | 確認 → 本人確認（Email）→ 全データ削除 → Signal API 通知 |
 
 ### 2.1 UX 方針（ガイドライン準拠）
 
@@ -156,7 +156,7 @@ Web と iOS は同じ RP ID を使い、iOS アプリは Associated Domains（`w
 
 iOS は登録・認証とも、`ASAuthorizationPlatformPublicKeyCredentialProvider` と `ASAuthorizationSecurityKeyPublicKeyCredentialProvider` の 2 つのリクエストを 1 つの `ASAuthorizationController` に渡す。
 
-- セキュリティキー用リクエストにも `userVerificationPreference = .required`、`excludedCredentials`（登録時）、`allowedCredentials`（再認証時）、`credentialParameters`（EdDSA / ES256 / RS256）、`residentKeyPreference = .required` を設定する。UV 必須のため PIN を設定したキーが必要。
+- セキュリティキー用リクエストにも `userVerificationPreference = .required`、`excludedCredentials`（登録時）、`credentialParameters`（EdDSA / ES256 / RS256）、`residentKeyPreference = .required` を設定する。UV 必須のため PIN を設定したキーが必要。
 - Conditional UI（`performAutoFillAssistedRequests()`）はプラットフォーム用リクエストのみ（セキュリティキーはボタンからのモーダルで使う）。
 - 受け入れ条件として、Web で登録 → iOS アプリでサインイン、およびその逆を実機で確認する（セキュリティキーを含む）。
 
@@ -166,7 +166,7 @@ iOS は登録・認証とも、`ASAuthorizationPlatformPublicKeyCredentialProvid
 | --- | --- |
 | `rpId` | `RP_ID` |
 | `challenge` | 32 バイト乱数、有効期限 5 分、使い捨て |
-| `allowCredentials` | サインイン時は空（Discoverable Credential 前提。ユーザー列挙を防ぐ）。再認証時は自分のパスキー全件 |
+| `allowCredentials` | 空（Discoverable Credential 前提。ユーザー列挙を防ぐ） |
 | `userVerification` | `required` |
 | `mediation` | Conditional UI 時 `conditional` |
 | `timeout` | 240000 ms（Web のモーダルのみ） |
@@ -195,7 +195,6 @@ iOS は登録・認証とも、`ASAuthorizationPlatformPublicKeyCredentialProvid
 
 - `userHandle` が存在すること（Discoverable Credential のため必須）。
 - `userHandle` から引いたユーザーと credential の所有者が一致すること（WebAuthn L3 §7.2 step 6）。
-- 再認証では、credential の所有者がセッションのユーザーと一致すること。
 - BE が登録時の保存値と異なれば拒否（BE は変化しない）。
 - 署名を保存済み公開鍵で検証する。
 - `signCount`（方針）: 両方 0 なら無視。保存値以下に減少したら `passkeys.sign_count_anomaly_at` に記録し警告ログを出す。同期パスキーは 0 のままのことが多く、減少は複製を断定できないため、ロックはしない。
@@ -279,7 +278,7 @@ sequenceDiagram
 
 1. `POST /api/v1/authentications/options` → チャレンジ取得（Conditional UI 用にページ表示時に取得）。
 2. パスキーで署名 → `POST /api/v1/authentications`。
-3. 成功で新しいセッションを発行（既存のセッション Cookie があれば失効させる）。`reauthenticated_at = now()` とする。
+3. 成功で新しいセッションを発行（既存のセッション Cookie があれば失効させる）。`reauthenticated_at` は設定しない（機密操作には §6.3 の本人確認が必要）。
 4. 該当 credential が存在しない場合は `401 unknown_credential` を返す。Web は `PublicKeyCredential.signalUnknownCredential`、iOS 26.2 以降は `ASCredentialDataManager` の `reportUnknownPublicKeyCredential`（§8）を呼ぶ。
 
 Conditional UI の制御:
@@ -319,16 +318,14 @@ sequenceDiagram
    - `users.recovered_at = now()` を記録する。
    - 「アカウント回復が完了しました」通知メールを送る（本人でない場合の対処を記載）。
 6. 回復完了画面で既存のパスキー一覧を表示し、「紛失した端末のパスキーは削除してください」と案内する。
-7. 回復から 24 時間は、パスキー削除・Email 変更・ユーザー削除を `403 recently_recovered` で拒否する（方針）。この間、パスキー一覧に「以前のパスキーは <日時> 以降に削除できます」と表示する。
-   - 理由: メールアカウントを奪った攻撃者が回復した場合に、正規ユーザーのパスキーを消して締め出したり、アカウントを削除したりするのを防ぐ。正規ユーザーは通知メールと既存パスキーでサインインし、攻撃者のパスキーとセッションを失効させられる（24 時間の制限は回復したセッションにのみ適用し、既存パスキーでサインインしたセッションには適用しない）。
 
 ### 4.5 パスキー追加
 
-再認証（§6.3）→ 登録オプション（`excludeCredentials` 付き）→ 作成（§2.2）→ 保存。追加時に通知メールを送る。完了画面で「他のセッションをすべてサインアウト」を提示する（ASVS 7.4.3）。
+本人確認（§6.3）→ 登録オプション（`excludeCredentials` 付き）→ 作成（§2.2）→ 保存。追加時に通知メールを送る。完了画面で「他のセッションをすべてサインアウト」を提示する（ASVS 7.4.3）。
 
 ### 4.6 パスキー削除
 
-1. 再認証 → 確認ダイアログ（対象のカードを強調表示したまま表示）。
+1. 確認ダイアログ（追加の本人確認は不要。対象のカードを強調表示したまま表示）。
    - 見出し: 「このパスキーを削除しますか？」
    - 説明: 「削除すると、このパスキーではサインインできなくなります。」
    - ボタン: 「キャンセル」「パスキーを削除」
@@ -344,7 +341,7 @@ sequenceDiagram
 
 ### 4.7 Email 変更
 
-1. 再認証（§6.3）→ 新しい Email を入力。
+1. 本人確認（§6.3。現在の Email にコードを送る）→ 新しい Email を入力。
 2. `POST /api/v1/email-verifications {email: <新 Email>, purpose: "email_change"}`（セッション(再認証済)必須）。フローはセッションに束縛する（`email_verifications.session_id`）。
    - 新 Email が他のユーザーに使われている場合も同じ応答を返し（列挙防止）、新 Email には「このメールアドレスは既に使われています」というメールを送る。
 3. 新 Email に届いたコード / リンクで §4.1 と同様に検証する。検証にはフローシークレットに加え、同じユーザーのセッションを要求する。
@@ -356,9 +353,9 @@ sequenceDiagram
 
 ### 4.8 ユーザー削除
 
-1. 再認証 → Email の再入力で確認（誤操作防止）。
+1. 確認ダイアログ（誤操作防止）→ 本人確認（§6.3）。
 2. クライアントは削除前に `GET /me` の `userHandle` を保持する。
-3. `DELETE /api/v1/me {email}`。ユーザー・パスキー・セッション・チャレンジを物理削除し、同じ Email の検証レコードも削除する。セッション Cookie を削除する `Set-Cookie` を返す。完了メールを送る。
+3. `DELETE /api/v1/me`（ボディなし）。ユーザー・パスキー・セッション・チャレンジを物理削除し、同じ Email の検証レコードも削除する。セッション Cookie を削除する `Set-Cookie` を返す。完了メールを送る。
 4. クライアントは保持した `userHandle` で `signalAllAcceptedCredentials` に空配列を渡す（iOS も同様。§8 の注意を参照）。
 
 ## 5. API
@@ -367,22 +364,22 @@ sequenceDiagram
 
 | メソッド | パス | 認証 | 説明 |
 | --- | --- | --- | --- |
-| POST | `/email-verifications` | なし / セッション(再認証済) | 検証フロー開始（signup / recovery / email_change。email_change はセッション必須） |
+| POST | `/email-verifications` | なし / セッション(再認証済) | 検証フロー開始（signup / recovery / email_change / reauthentication。email_change はセッション(再認証済)、reauthentication はセッション必須で `email` を送らない） |
 | GET | `/email-verifications/{id}` | フローシークレット | フローの状態（`pending` / `verified` / `consumed` / `expired`） |
 | POST | `/email-verifications/{id}/verify` | フローシークレット（email_change はセッションも） | トークン or コード検証。recovery では回復セッションを発行、email_change では Email を更新 |
 | POST | `/registrations/options` | 検証済みフロー（+シークレット） / セッション(再認証済) / 回復セッション | 登録オプション |
 | POST | `/registrations` | 同上 | パスキー登録（signup 時はユーザー作成） |
-| POST | `/authentications/options` | なし / セッション | 認証オプション（`reauth: true` で自分のパスキーに限定し、チャレンジをセッションに束縛） |
-| POST | `/authentications` | なし / セッション | サインイン / 再認証 |
+| POST | `/authentications/options` | なし | 認証オプション（サインイン用。ボディなし） |
+| POST | `/authentications` | なし | サインイン |
 | GET | `/sessions` | セッション | セッション一覧（端末ラベル・作成日時・最終アクセス・現在のセッションか） |
 | DELETE | `/sessions/current` | セッション / 回復セッション | サインアウト |
-| DELETE | `/sessions/{id}` | セッション(再認証済) | 指定セッションを失効（自分のセッションのみ） |
-| POST | `/sessions/revoke-others` | セッション(再認証済) | 現在以外の全セッションを失効 |
-| GET | `/me` | セッション / 回復セッション | ユーザー情報（`userHandle`、セッション種別 `kind`、`recoveredAt`） |
-| DELETE | `/me` | セッション(再認証済) | ユーザー削除（ボディ `{email}`） |
+| DELETE | `/sessions/{id}` | セッション | 指定セッションを失効（自分のセッションのみ） |
+| POST | `/sessions/revoke-others` | セッション | 現在以外の全セッションを失効 |
+| GET | `/me` | セッション / 回復セッション | ユーザー情報（`userHandle`、セッション種別 `kind`） |
+| DELETE | `/me` | セッション(再認証済) | ユーザー削除（ボディなし） |
 | GET | `/passkeys` | セッション | 一覧 |
-| PATCH | `/passkeys/{id}` | セッション | 名前変更（ボディ `{name: string \| null}`、1〜64 文字、`null` で既定に戻す）。名前は認証手段の変更ではないため再認証不要 |
-| DELETE | `/passkeys/{id}` | セッション(再認証済) | 削除（最後の 1 件は `409 last_passkey`）。応答に残りの credential ID 全件 |
+| PATCH | `/passkeys/{id}` | セッション | 名前変更（ボディ `{name: string \| null}`、1〜64 文字、`null` で既定に戻す）。追加の本人確認は不要 |
+| DELETE | `/passkeys/{id}` | セッション | 削除（最後の 1 件は `409 last_passkey`）。応答に残りの credential ID 全件 |
 
 「再認証済」は §6.3 の鮮度を満たすこと。登録（パスキー追加）の鮮度は `/registrations/options` の発行時に検査し、`/registrations` ではチャレンジの束縛で担保する。
 
@@ -398,9 +395,8 @@ sequenceDiagram
 | 401 | `unknown_credential` | Signal API で通知し、§2.3 を表示 |
 | 403 | `origin_mismatch` | （通常は発生しない） |
 | 403 | `device_mismatch` | 「登録を始めた画面でコードを入力してください」 |
-| 403 | `reauthentication_required` | 再認証して再実行 |
+| 403 | `reauthentication_required` | Email で本人確認して再実行 |
 | 403 | `recovery_session_restricted` | パスキー作成画面へ |
-| 403 | `recently_recovered` | 操作可能になる日時を表示 |
 | 404 | `not_found` | — |
 | 409 | `last_passkey` | §2.4 の文言 |
 | 409 | `credential_exists` | §2.3「登録済み」 |
@@ -438,7 +434,7 @@ sequenceDiagram
 - iOS: `Authorization: Bearer`、Keychain（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）に保存。
 - 有効期限（NIST SP 800-63B-4 の AAL2 推奨値に合わせる）: 無操作 1 時間、絶対 24 時間。期限切れ後はパスキーで再サインイン（UV 付き）する。
 - 回復セッションは絶対 15 分。
-- トークンの再発行: サインイン、再認証、回復セッションから通常セッションへの切り替えのたびに新しいトークンを発行し、旧トークンを失効させる（ASVS 7.2.4）。
+- トークンの再発行: サインイン、本人確認、回復セッションから通常セッションへの切り替えのたびに新しいトークンを発行し、旧トークンを失効させる（ASVS 7.2.4）。
 - 同時セッション数の上限はユーザーあたり 20。超過時は最終アクセスが最も古いセッションを失効させる（ASVS 7.1.2）。
 - セッションには端末ラベル（iOS アプリは `Passkey-iOS/<版> (<機種>; iOS <版>)` 形式の User-Agent から、Web はブラウザ名・OS）を保存し、一覧表示に使う。
 - `last_seen_at` は前回更新から 5 分以上経過した場合のみ更新する（書き込み負荷の抑制）。
@@ -448,14 +444,14 @@ sequenceDiagram
 
 同一 Origin + `SameSite=Strict` に加え、Cookie で認証する状態変更リクエストは `Origin` ヘッダーを検証（不一致・欠落は拒否）。これは ASVS 3.5 が認める対策である。iOS の Bearer 認証リクエストは Cookie を使わず CSRF の対象外のため、Origin 検証を行わない（§5.2）。
 
-### 6.3 再認証
+### 6.3 再認証（Email による本人確認）
 
-- 機密操作（パスキー追加・削除、Email 変更、ユーザー削除、他セッションの失効）は、セッションの `reauthenticated_at` が 5 分以内であることを要求（ASVS 7.5.1、7.5.2）。
-- サインイン直後・サインアップ直後・回復完了直後も `reauthenticated_at = now()` とする。
-- 期限切れ・未再認証の場合、サーバーは `403 reauthentication_required` を返す。
-- 再認証は UV 付きのパスキー認証で、自分の credential に限定（`allowCredentials` に自分のパスキー全件）。サーバーはチャレンジがそのセッションに束縛されていること、credential の所有者がセッションのユーザーであることを検証する（§3.3）。成功時はトークンを再発行する（§6.1）。
-- 回復セッションはパスキー登録のみ可能で、再認証の代替とはしない。
-- 理由: セッション乗っ取りや端末の置き忘れで第三者が操作した場合でも、認証手段の変更（パスキー追加・削除）や取り消せない操作（ユーザー削除）、正規ユーザーの締め出し（セッション失効）をさせないため。
+- 機密操作（パスキー追加、Email 変更、ユーザー削除）は、セッションの `reauthenticated_at` が 5 分以内であることを要求（ASVS 7.5.1、7.5.2）。パスキーの名前変更・削除とセッションの失効は追加の本人確認を求めない。
+- サインイン・サインアップ・回復完了の直後は `reauthenticated_at` を設定しない。
+- 期限切れ・未確認の場合、サーバーは `403 reauthentication_required` を返す。
+- 本人確認は現在の Email の所有確認で行う。`POST /email-verifications {purpose: "reauthentication"}`（`email` なし、通常セッション必須）で現在の Email にコード / リンクを送り、フローはセッションに束縛する。検証時はフローシークレットに加え同じセッションを要求し、フローの消費・`reauthenticated_at = now()` の設定・トークンの再発行（§6.1）を 1 つのバッチで行う。
+- 回復セッションはパスキー登録のみ可能で、本人確認の代替とはしない。
+- 理由: セッション乗っ取りや端末の置き忘れで第三者が操作した場合でも、認証手段の追加や取り消せない操作（ユーザー削除）、Email の付け替えをさせないため。パスキー削除とセッション失効は、乗っ取られた正規ユーザーが攻撃者のパスキーやセッションをすぐに取り除けるよう追加の確認を求めない（最後の 1 件の削除は §0.2 で防ぐ）。
 
 ### 6.4 通知
 
@@ -474,7 +470,7 @@ sequenceDiagram
   - `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`
 - `/verify`・`/app/verify` は読み込み直後に `history.replaceState` で URL から token を除去する。token はフラグメントのためサーバーには送られない。
 - ログに Email・トークン・チャレンジを平文で出さない（Email はハッシュ化した ID で出力）。
-- セキュリティイベントを構造化ログに出す（ASVS 16）: サインイン成功・失敗、再認証、検証コードの失敗、回復の開始・完了、パスキー追加・削除、セッション失効、レート制限超過、signCount 異常。
+- セキュリティイベントを構造化ログに出す（ASVS 16）: サインイン成功・失敗、本人確認、検証コードの失敗、回復の開始・完了、パスキー追加・削除、セッション失効、レート制限超過、signCount 異常。
 
 ## 7. データモデル（Cloudflare D1 / SQLite）
 
@@ -492,7 +488,7 @@ erDiagram
     bytea user_handle UK "WebAuthn user.id (64B 乱数)"
     citext email UK
     timestamptz created_at
-    timestamptz recovered_at "NULL 可"
+    timestamptz recovered_at "NULL 可（記録のみ）"
   }
   passkeys {
     bytea id PK "credential ID（<= 1023B）"
@@ -513,7 +509,7 @@ erDiagram
   webauthn_challenges {
     uuid id PK "DEFAULT uuidv7()"
     bytea challenge UK
-    text purpose "signup | add_passkey | recovery | authentication | reauthentication"
+    text purpose "signup | add_passkey | recovery | authentication"
     uuid user_id FK "NULL 可, ON DELETE CASCADE"
     uuid session_id FK "NULL 可, ON DELETE CASCADE"
     uuid flow_id FK "NULL 可, ON DELETE CASCADE"
@@ -558,9 +554,9 @@ erDiagram
 
 ### 7.1 テーブルの補足
 
-- `webauthn_challenges` の束縛: `signup` は `flow_id` と `user_handle`、`add_passkey` / `recovery` / `reauthentication` は `session_id` と `user_id` を必ず持つ。`authentication`（サインイン）はどれも持たない。
+- `webauthn_challenges` の束縛: `signup` は `flow_id` と `user_handle`、`add_passkey` / `recovery` は `session_id` と `user_id` を必ず持つ。`authentication`（サインイン）はどれも持たない。
 - `email_verifications` のコード失敗回数は §5.3 の `rate_limit_counters`（キー `code_fail:email:<hash>`）で Email 単位に数える。
-- `sessions.from_recovery` は §4.4 の 24 時間制限の判定に使う（`users.recovered_at` から 24 時間以内、かつ `from_recovery` のセッション）。
+- `sessions.from_recovery` と `users.recovered_at` は記録のみで、操作の制限には使わない。
 - 主キーの UUID は `passkeys`（credential ID）と `rate_limit_counters` を除き UUID v7 をサーバーで生成し、小文字の TEXT で保存する。
 - D1（SQLite）での型: 時刻は INTEGER（Unix ミリ秒）、真偽値は 0/1、バイト列は BLOB、`transports` は JSON 文字列、Email は `COLLATE NOCASE`。図中の型は論理型を示す。
 - D1 は対話的トランザクションを持たないため、複数文の書き込みは 1 回の `batch()`（全体が原子的）で行う。前提条件は `tx_guard` テーブルへの INSERT（名前付き CHECK 制約）で検査し、満たさない場合は batch 全体をロールバックさせる。
@@ -639,7 +635,7 @@ ios/Passkey/
 - サインイン画面: `performAutoFillAssistedRequests()` で Conditional UI（§4.3 の制御）。Email 欄に `.textContentType(.username)`。
 - コード入力欄は `.textContentType(.oneTimeCode)`。
 - マジックリンクは Universal Link でアプリに戻り、`onOpenURL` でフラグメントの token と、Keychain のフロー ID・フローシークレットを用いて検証。Keychain にフローがない場合は「登録を始めた画面でコードを入力してください」と案内する。
-- API の `403 reauthentication_required` は再認証してから元の操作を再実行する。`401 unauthenticated` はサインイン画面へ戻す。
+- API の `403 reauthentication_required` は Email のコードで本人確認してから元の操作を再実行する。`401 unauthenticated` はサインイン画面へ戻す。
 - 各画面は `@Observable` な ViewModel を持ち、Service は protocol 経由で注入。
 
 ## 9. Server
@@ -717,8 +713,8 @@ server/
 - Swift Testing。`HummingbirdTesting` によるルートテスト。ユースケースはリポジトリ protocol のインメモリ実装でテストする。
 - 統合テスト（D1 の batch を SQLite で再現し、本番と同じマイグレーションを適用）で、インメモリでは確認できない次の点を対象にする:
   - チャレンジの二重消費、パスキー同時削除（最後の 1 件）、`email_taken` の競合、レート制限カウンタ
-- §3.3 の否定ケース: origin 不一致、`crossOrigin`、rpIdHash 不一致、UP / UV なし、BE/BS の不整合と BE の変化、未許可の `alg`、credential ID の重複、signCount の減少、他ユーザーの credential による再認証。
-- セッション: 無操作・絶対期限、トークン再発行、回復セッションの API 制限、24 時間の削除制限、他人の `sessions/{id}` の失効拒否（IDOR）、Cookie と Bearer の併送拒否、Origin 検証。
+- §3.3 の否定ケース: origin 不一致、`crossOrigin`、rpIdHash 不一致、UP / UV なし、BE/BS の不整合と BE の変化、未許可の `alg`、credential ID の重複、signCount の減少。
+- セッション: 無操作・絶対期限、トークン再発行、回復セッションの API 制限、Email による本人確認と鮮度、他人の `sessions/{id}` の失効拒否（IDOR）、Cookie と Bearer の併送拒否、Origin 検証。
 
 ## 10. Web
 
@@ -771,7 +767,7 @@ web/
 - 機能検出: `PublicKeyCredential.isConditionalMediationAvailable()`、`isUserVerifyingPlatformAuthenticatorAvailable()`、`getClientCapabilities()` で Conditional UI / Signal API を判定し、未対応時はフォールバック。
 - ルートガード: `_authenticated` の `beforeLoad` で `GET /me` を Query キャッシュ経由で取得し、未サインインなら `/sign-in` へ、`kind: "recovery"` なら `/_recovery/create-passkey` へリダイレクト。
 - `/verify` の検索パラメータ（`flow`）は `validateSearch` で検証する。token はフラグメントから読み、読んだ直後に URL から除去する（§6.5）。GET 時に状態変更せず、ページ読み込み後に POST で検証（§4.2）。
-- Query: パスキー一覧・セッション一覧・`/me` は `useQuery`。パスキー追加・削除・名前変更、セッション失効、ユーザー削除は `useMutation` で、成功時に該当クエリを invalidate する。再認証が必要な mutation は 403 `reauthentication_required` を受けたら再認証してから再実行する。
+- Query: パスキー一覧・セッション一覧・`/me` は `useQuery`。パスキー追加・削除・名前変更、セッション失効、ユーザー削除は `useMutation` で、成功時に該当クエリを invalidate する。本人確認が必要な mutation は 403 `reauthentication_required` を受けたら Email で本人確認してから再実行する。
 - Conditional UI（`mediation: "conditional"`）は Query に載せず、サインイン画面のマウント中だけ `AbortController` で管理する（§4.3）。
 - Worker 構成:
   - カスタムドメイン `passkey.kantacky.com` を Worker に割り当てる。
