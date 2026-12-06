@@ -648,7 +648,7 @@ ios/Passkey/
 | WebAuthn | `kantacky/swift-webauthn`（`kantacky/support-eddsa` ブランチ。EdDSA 対応のための `swift-server/webauthn-swift` のフォーク） |
 | DB | Cloudflare D1。コンテナから `http://d1.internal/batch` へ送り、Worker が D1 binding で実行する |
 | ログ | swift-log（Containers の observability logs） |
-| メール | Cloudflare Email Service。コンテナから `http://mail.internal/send` へ送り、Worker が `send_email` binding で送信する。`MailSender` protocol で抽象化し、テストではモック |
+| メール | Cloudflare Email Service。コンテナから `http://mail.internal/send` へ送り、Worker が `send_email` binding で送信する。Domain の `MailOutbox`（送信待ち）と DataSource の `MailTransport`（1 通の送信）で抽象化し、テストでは受信箱のフェイクに置き換える |
 
 Upcoming Features（全ターゲットに `swiftSettings` で付与）:
 
@@ -662,21 +662,30 @@ Upcoming Features（全ターゲットに `swiftSettings` で付与）:
 
 ### 構成
 
+iOS と同じく依存を内側に向けたレイヤー構成とし、各レイヤーを別の library product にする。
+
 ```
 server/
   Package.swift
   Sources/
-    App/          エントリポイント（HTTP サーバー、/internal/cleanup）、設定読み込み
-    API/          ルート、DTO
-    Core/         ユースケース（Registration, Authentication, EmailVerification, Session, Recovery）
-    Persistence/  D1 リポジトリ（D1AuthStore、D1Client）
+    Domain/          エンティティ（User, Passkey, Session, EmailVerification など）、AuthError、
+                     AuthRepository・MailOutbox の protocol。外部依存なし
+    Application/     ユースケース（1 操作 1 struct、`execute`）、サービス（SessionIssuer,
+                     ReauthenticationPolicy, RateLimiter, MailComposer など）、WebAuthn の検証、
+                     組み立て役の AuthApplication
+    DataSource/      外部とのやり取り（D1Client, MailTransport, 同梱の AAGUID カタログ）
+    Infrastructure/  Domain の protocol の実装（D1AuthRepository, InMemoryAuthRepository, MailQueue）
+    Presentation/    OpenAPI 生成コードのハンドラ（APIHandler）、DTO 変換、Cookie と CSRF の扱い
+    App/             エントリポイント（HTTP サーバー、/internal/cleanup）、設定読み込み、依存の組み立て
   Tests/
-    CoreTests/
-    APITests/
+    TestSupport/     ソフトウェア認証器（ES256）、時計、メール受信箱、SQLite 版 D1、HTTP ドライバ
+    DomainTests/ ApplicationTests/ DataSourceTests/ InfrastructureTests/ PresentationTests/
     IntegrationTests/
   Containerfile
-  migrations/     D1 マイグレーション（SQL）
+  migrations/        D1 マイグレーション（SQL）
 ```
+
+依存の向き: `App → Presentation → Application → Domain`、`App → Infrastructure → DataSource → Domain`。Application は Infrastructure を知らず、protocol（`AuthRepository`, `MailOutbox`）越しに使う。
 
 ### 9.1 コンテナ（Cloudflare Containers）
 
@@ -710,10 +719,20 @@ server/
 
 ### 9.6 テスト
 
-- Swift Testing。`HummingbirdTesting` によるルートテスト。ユースケースはリポジトリ protocol のインメモリ実装でテストする。
-- 統合テスト（D1 の batch を SQLite で再現し、本番と同じマイグレーションを適用）で、インメモリでは確認できない次の点を対象にする:
-  - チャレンジの二重消費、パスキー同時削除（最後の 1 件）、`email_taken` の競合、レート制限カウンタ
-- §3.3 の否定ケース: origin 不一致、`crossOrigin`、rpIdHash 不一致、UP / UV なし、BE/BS の不整合と BE の変化、未許可の `alg`、credential ID の重複、signCount の減少。
+Swift Testing。古典派（デトロイト派）に従い、本物のユースケース・サービスをそのまま動かし、プロセス外の依存（DB・メール・時計・認証器）だけをフェイクにする。モックで呼び出しを検証しない。
+
+| ターゲット | 対象 | フェイク |
+| --- | --- | --- |
+| DomainTests | フローの状態遷移、セッションの有効性と再認証の鮮度、signCount の異常判定、値の変換 | なし |
+| ApplicationTests | 全ユースケースの正常系・異常系、サービス | InMemoryAuthRepository、受信箱、時計、ソフトウェア認証器 |
+| DataSourceTests | D1 の JSON 表現、エラー判定、行の読み書き | なし |
+| InfrastructureTests | AuthRepository の契約（InMemory と D1 の両方に同じテストを課す）、メール再送 | SQLite 版 D1、失敗する送信手段 |
+| PresentationTests | Cookie / Bearer、Origin 検証、エラー表現、Web と iOS の秘密の受け渡し、WebAuthn の JSON | InMemoryAuthRepository |
+| IntegrationTests | HTTP → ユースケース → D1（SQLite）を通したエンドツーエンドのシナリオ | SQLite 版 D1、受信箱、時計、ソフトウェア認証器 |
+
+- ソフトウェア認証器は ES256 の鍵で本物の attestation（`none`）と assertion を作り、`swift-webauthn` の検証をそのまま通す。フラグ・origin・rpIdHash・type・アルゴリズム・signCount を差し替えて否定ケースを作る。
+- SQLite 版 D1 は D1 の batch（順次実行・全体で原子的）を再現し、本番と同じマイグレーションを適用する。インメモリでは確認できない競合（チャレンジの二重消費、パスキー同時削除、`email_taken`、レート制限カウンタ）もここで確かめる。
+- §3.3 の否定ケース: origin 不一致、`crossOrigin`、rpIdHash 不一致、UP / UV なし、BE/BS の不整合と BE の変化、未許可の `alg`、attestation 形式、credential ID の重複、signCount の減少。
 - セッション: 無操作・絶対期限、トークン再発行、回復セッションの API 制限、Email による本人確認と鮮度、他人の `sessions/{id}` の失効拒否（IDOR）、Cookie と Bearer の併送拒否、Origin 検証。
 
 ## 10. Web
