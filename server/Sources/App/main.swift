@@ -1,9 +1,11 @@
-import API
-import Core
+import Application
+import DataSource
+import Domain
 import Foundation
 import Hummingbird
+import Infrastructure
 import Logging
-import Persistence
+import Presentation
 
 @main
 struct PasskeyServerMain {
@@ -13,23 +15,25 @@ struct PasskeyServerMain {
     initialLogger.logLevel = .info
     let logger = initialLogger
     let configuration = try ServerConfiguration.load()
-    let store = D1AuthStore(executor: HTTPD1Executor(endpoint: configuration.d1Endpoint))
-    let sender: any MailSender =
-      configuration.mailEndpoint.map { CloudflareMailSender(endpoint: $0) as any MailSender }
-      ?? NullMailSender()
+    let repository = D1AuthRepository(
+      executor: HTTPD1Executor(endpoint: configuration.d1Endpoint))
+    let transport: any MailTransport =
+      configuration.mailEndpoint.map { CloudflareMailTransport(endpoint: $0) as any MailTransport }
+      ?? NullMailTransport()
     if configuration.mailEndpoint == nil {
       logger.warning("mail_not_configured", metadata: ["effect": "mail is dropped"])
     }
-    let core = AuthCore(
-      store: store,
+    let app = AuthApplication(
+      repository: repository,
+      mailOutbox: MailQueue(transport: transport, logger: logger),
       configuration: configuration.auth,
-      mailQueue: MailQueue(sender: sender, logger: logger),
+      aaguidCatalog: .bundled(),
       logger: logger
     )
-    let router = try APIBuilder(core: core).router()
+    let router = try APIBuilder(app: app).router()
     // Reachable only from the Worker (cron trigger); the public proxy forwards /api/v1/* exclusively.
     router.post("/internal/cleanup") { _, _ -> HTTPResponse.Status in
-      let counts = try await core.cleanupExpiredRecords()
+      let counts = try await app.cleanupExpiredRecords.execute()
       logger.info(
         "cleanup_completed",
         metadata: [
@@ -42,12 +46,12 @@ struct PasskeyServerMain {
       return .noContent
     }
     router.get("/internal/ping") { _, _ -> HTTPResponse.Status in .noContent }
-    let app = Application(
+    let server = Application(
       router: router,
       configuration: .init(address: .hostname(configuration.host, port: configuration.port)),
       logger: logger
     )
-    try await app.runService()
+    try await server.runService()
   }
 }
 

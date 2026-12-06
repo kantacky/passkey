@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM --platform=linux/amd64 swift:6.4.3-noble AS build
-# ビルドコンテキストはリポジトリルート。Sources/API/openapi.yaml が ../openapi へのシンボリックリンクのため。
+# ビルドコンテキストはリポジトリルート。Sources/Presentation/openapi.yaml が ../openapi へのシンボリックリンクのため。
 COPY openapi /workspace/openapi
 WORKDIR /workspace/server
 COPY server/Package.swift server/Package.resolved ./

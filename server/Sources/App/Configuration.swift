@@ -1,4 +1,4 @@
-import Core
+import Application
 public import Foundation
 
 struct ServerConfiguration: Sendable {
