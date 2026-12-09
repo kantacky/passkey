@@ -25,7 +25,7 @@ let package = Package(
     .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.25.1"),
     .package(
       url: "https://github.com/kantacky/swift-webauthn.git", branch: "kantacky/support-eddsa"),
-    .package(url: "https://github.com/swift-server/async-http-client.git", exact: "1.37.0"),
+    .package(url: "https://github.com/swift-server/async-http-client.git", exact: "1.37.1"),
     .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.2"),
     .package(url: "https://github.com/apple/swift-log.git", exact: "1.17.2"),
     .package(url: "https://github.com/apple/swift-nio.git", exact: "2.100.0"),
