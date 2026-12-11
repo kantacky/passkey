@@ -22,7 +22,7 @@ let package = Package(
     .library(name: "Presentation", targets: ["Presentation"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.25.1"),
+    .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.29.0"),
     .package(
       url: "https://github.com/kantacky/swift-webauthn.git", branch: "kantacky/support-eddsa"),
     .package(url: "https://github.com/swift-server/async-http-client.git", exact: "1.37.1"),
