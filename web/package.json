@@ -55,6 +55,6 @@
     "typescript": "5.9.3",
     "vite": "8.4.2",
     "workerd": "1.20261209.1",
-    "wrangler": "4.166.0"
+    "wrangler": "4.173.1"
   }
 }
