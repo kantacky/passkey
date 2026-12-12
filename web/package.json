@@ -48,7 +48,7 @@
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.6",
     "@vitejs/plugin-react": "6.3.1",
-    "cf": "1.0.0",
+    "cf": "1.1.0",
     "happy-dom": "21.0.4",
     "openapi-typescript": "7.13.0",
     "storybook": "10.6.10",
