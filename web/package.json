@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@cloudflare/workers-types": "5.20261210.1",
+    "@cloudflare/workers-types": "5.20261211.1",
     "@happy-dom/global-registrator": "21.0.4",
     "@storybook/react-vite": "10.6.10",
     "@tailwindcss/vite": "4.3.5",
