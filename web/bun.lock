@@ -25,7 +25,7 @@
         "@biomejs/biome": "2.6.11",
         "@cloudflare/workers-types": "5.20261211.1",
         "@happy-dom/global-registrator": "21.0.4",
-        "@storybook/react-vite": "11.0.5",
+        "@storybook/react-vite": "11.0.6",
         "@tailwindcss/vite": "4.3.5",
         "@tanstack/router-cli": "1.168.2",
         "@testing-library/dom": "10.4.2",
@@ -37,7 +37,7 @@
         "cf": "1.1.0",
         "happy-dom": "21.0.4",
         "openapi-typescript": "7.13.0",
-        "storybook": "11.0.5",
+        "storybook": "11.0.6",
         "typescript": "7.0.2",
         "vite": "8.4.4",
         "workerd": "1.20261211.1",
@@ -394,15 +394,15 @@
 
     "@speed-highlight/core": ["@speed-highlight/core@1.2.24", "https://npm.flatt.tech/@speed-highlight/core/-/core-1.2.24.tgz", {}, "sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw=="],
 
-    "@storybook/builder-vite": ["@storybook/builder-vite@11.0.5", "", { "peerDependencies": { "storybook": "^11.0.5", "vite": "^6.3.0 || ^7.0.0 || ^8.0.0" } }, "sha512-ItSJsFVEwtuVYb/ZJqyIwjj/tkOZePYaQXS2aJ9E+dp+9MsYyGScXRz8UPg85AJrtxdhdpdgLrvMK6guBZCcLA=="],
+    "@storybook/builder-vite": ["@storybook/builder-vite@11.0.6", "", { "peerDependencies": { "storybook": "^11.0.6", "vite": "^6.3.0 || ^7.0.0 || ^8.0.0" } }, "sha512-Lc+losrw8PT3tzMUAR+RPR4i4YH0GF8Otsz4pJr0IGimx+YqJsw8r68vUG7XqQZpUQHFebHRLOJF+uGll+tmJw=="],
 
     "@storybook/global": ["@storybook/global@5.0.0", "https://npm.flatt.tech/@storybook/global/-/global-5.0.0.tgz", {}, "sha512-FcOqPAXACP0I3oJ/ws6/rrPT9WGhu915Cg8D02a9YxLo0DE9zI+a9A5gRGvmQ09fiWPukqI8ZAEoQEdWUKMQdQ=="],
 
     "@storybook/icons": ["@storybook/icons@2.2.0", "https://npm.flatt.tech/@storybook/icons/-/icons-2.2.0.tgz", { "peerDependencies": { "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-FpUB/xizIrV1ILhCIYFo+TtQNN9YEoLjfcnAW0JtOXL+BcM2aisSysI0B54JMWDnljriXySBHgN6ps4s9lb75A=="],
 
-    "@storybook/react": ["@storybook/react@11.0.5", "", { "peerDependencies": { "@types/react": "^18.0.0 || ^19.0.0", "@types/react-dom": "^18.0.0 || ^19.0.0", "react": "^18.0.0 || ^19.0.0", "react-docgen": "^8.0.2", "react-docgen-typescript": "^2.2.2", "react-dom": "^18.0.0 || ^19.0.0", "storybook": "^11.0.5", "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0" }, "optionalPeers": ["@types/react", "@types/react-dom", "react-docgen", "react-docgen-typescript"] }, "sha512-NgLdxWM1mtH8u+kZqsLiQYde4MQPdntd8lXywCTSMwuOJ6rOb144HInPNcLpMAQhsxj9HqHUxrqSojREOMISnw=="],
+    "@storybook/react": ["@storybook/react@11.0.6", "", { "peerDependencies": { "@types/react": "^18.0.0 || ^19.0.0", "@types/react-dom": "^18.0.0 || ^19.0.0", "react": "^18.0.0 || ^19.0.0", "react-docgen": "^8.0.2", "react-docgen-typescript": "^2.2.2", "react-dom": "^18.0.0 || ^19.0.0", "storybook": "^11.0.6", "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0" }, "optionalPeers": ["@types/react", "@types/react-dom", "react-docgen", "react-docgen-typescript"] }, "sha512-7Up+fnH2grCPyGt4vxA9Y7p/D76Ev8dPW76aHotppjs2H6obyPlCLF18QM4dJ0vyQkvRErkYaeubvViEhl1vUA=="],
 
-    "@storybook/react-vite": ["@storybook/react-vite@11.0.5", "", { "dependencies": { "@storybook/builder-vite": "11.0.5", "@storybook/react": "11.0.5" }, "peerDependencies": { "@joshwooding/vite-plugin-react-docgen-typescript": "^0.7.0", "react": "^18.0.0 || ^19.0.0", "react-docgen": "^8.0.2", "react-docgen-typescript": "^2.2.2", "react-dom": "^18.0.0 || ^19.0.0", "storybook": "^11.0.5", "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0", "vite": "^6.3.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["@joshwooding/vite-plugin-react-docgen-typescript", "react-docgen", "react-docgen-typescript"] }, "sha512-8wwJfFEXsTCf320G17ILjg0+T/AnQpnjzHNHNkfF6BZiNSAVX6DqWsVywuJnak/jzPMS+H3FHQmSDBIAFYR38A=="],
+    "@storybook/react-vite": ["@storybook/react-vite@11.0.6", "", { "dependencies": { "@storybook/builder-vite": "11.0.6", "@storybook/react": "11.0.6" }, "peerDependencies": { "@joshwooding/vite-plugin-react-docgen-typescript": "^0.7.0", "react": "^18.0.0 || ^19.0.0", "react-docgen": "^8.0.2", "react-docgen-typescript": "^2.2.2", "react-dom": "^18.0.0 || ^19.0.0", "storybook": "^11.0.6", "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0", "vite": "^6.3.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["@joshwooding/vite-plugin-react-docgen-typescript", "react-docgen", "react-docgen-typescript"] }, "sha512-llMSkmmGFtBj9j8BdWFBvibLqMg5tl4GbGVxa4pM/cnwixryTqewvo7nfZq3AVyyqkcIq7CC71qlmU8r7AKgaQ=="],
 
     "@tailwindcss/node": ["@tailwindcss/node@4.3.5", "https://npm.flatt.tech/@tailwindcss/node/-/node-4.3.5.tgz", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "enhanced-resolve": "^5.24.5", "jiti": "^2.7.0", "lightningcss": "1.33.0", "magic-string": "^1.1.0", "source-map-js": "^1.2.1", "tailwindcss": "4.3.5" } }, "sha512-yT53FzV4ke0cr/BguDxhWMpm5MJu1O2muzk+tKw6lKHjODAsYArBbWwFbJiaksfzFv1tpkO9QHGzmfs1hJT66g=="],
 
@@ -794,7 +794,7 @@
 
     "source-map-js": ["source-map-js@1.3.0", "https://npm.flatt.tech/source-map-js/-/source-map-js-1.3.0.tgz", {}, "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="],
 
-    "storybook": ["storybook@11.0.5", "", { "dependencies": { "@storybook/global": "^5.0.0", "@storybook/icons": "^2.0.2", "esbuild": "^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0", "oxc-parser": "^0.155.0", "oxc-resolver": "11.21.2" }, "peerDependencies": { "@types/react": "^18.0.0 || ^19.0.0", "prettier": "^2 || ^3" }, "optionalPeers": ["@types/react", "prettier"], "bin": "./dist/bin/dispatcher.js" }, "sha512-Qiz/9POV4OBDEPXPVE7KgRVKThXiqRZPiJ8JNyZgYqoTDb/kaNWB5xfviUUqG3E4UoIXuE+fsAgq5qutDdH0xw=="],
+    "storybook": ["storybook@11.0.6", "", { "dependencies": { "@storybook/global": "^5.0.0", "@storybook/icons": "^2.0.2", "esbuild": "^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0", "oxc-parser": "^0.155.0", "oxc-resolver": "11.21.2" }, "peerDependencies": { "@types/react": "^18.0.0 || ^19.0.0", "prettier": "^2 || ^3" }, "optionalPeers": ["@types/react", "prettier"], "bin": "./dist/bin/dispatcher.js" }, "sha512-aJkDVeXiFmxhNFdlR7XpMg4wHycbTM8Pjn3DFK+s/e3Hh1Y6gj6XjYCNVSQj0SRsTabGAzJKFdrswvxe9uBMqA=="],
 
     "supports-color": ["supports-color@10.2.2", "https://npm.flatt.tech/supports-color/-/supports-color-10.2.2.tgz", {}, "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="],
 
