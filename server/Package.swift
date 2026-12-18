@@ -26,7 +26,7 @@ let package = Package(
     .package(
       url: "https://github.com/kantacky/swift-webauthn.git", branch: "kantacky/support-eddsa"),
     .package(url: "https://github.com/swift-server/async-http-client.git", exact: "1.37.1"),
-    .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.2.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.3.0"),
     .package(url: "https://github.com/apple/swift-log.git", exact: "1.18.0"),
     .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1"),
     .package(url: "https://github.com/apple/swift-http-types.git", exact: "1.8.0"),
