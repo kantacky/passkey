@@ -29,7 +29,7 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.4.0"),
     .package(url: "https://github.com/apple/swift-log.git", exact: "1.18.0"),
     .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1"),
-    .package(url: "https://github.com/apple/swift-http-types.git", exact: "1.8.0"),
+    .package(url: "https://github.com/apple/swift-http-types.git", exact: "1.9.0"),
     .package(url: "https://github.com/apple/swift-openapi-generator.git", exact: "1.14.4"),
     .package(url: "https://github.com/apple/swift-openapi-runtime.git", exact: "1.13.4"),
     .package(url: "https://github.com/swift-server/swift-openapi-hummingbird.git", exact: "2.1.0"),
